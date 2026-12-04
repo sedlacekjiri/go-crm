@@ -1,10 +1,10 @@
 // One partner: pipeline controls, quick visit logging, contacts, activity log, affiliate results.
 import { emptyBox, followUpPill, interestBadge, miniKpi, stageBadge } from '../components.js';
-import { ACTIVITY_TYPES, activityTitle, brandLabel, capacityText, codeKey, FLYERS, flyerKey, INTEREST, mapsUrls, nextPlannedVisit, saleValue, shiftDate, STAGES, today, totals, typeLabel, VISIT_OUTCOMES, visitStats } from '../lib.js';
+import { ACTIVITY_TYPES, activityTitle, brandLabel, capacityOf, capacityText, codeKey, FLYERS, flyerKey, INTEREST, mapsUrls, nextPlannedVisit, saleValue, shiftDate, STAGES, today, totals, typeLabel, VISIT_OUTCOMES, visitStats } from '../lib.js';
 import { api, currency, isAdmin, loadSales, state } from '../store.js';
 import { affiliateModal, affiliateRows, wireAffiliateRows } from './affiliates.js';
 import { planVisits } from './tasks.js';
-import { copyText, dateTime, esc, formData, fullDate, money, nowLocalInput, openModal, options, shortDate, toast } from '../util.js';
+import { copyText, dateTime, esc, formData, fullDate, money, nowLocalInput, num, openModal, options, shortDate, toast } from '../util.js';
 
 const FOLLOW_UPS = [
   { label: '+3 days', days: 3 },
@@ -135,6 +135,7 @@ export async function render(page, { params, refresh, isCurrent }) {
               ['Phone', p.phone && `<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>`],
               ['E-mail', p.email && `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`],
               ['Website', p.website && `<a href="${esc(/^https?:\/\//.test(p.website) ? p.website : `https://${p.website}`)}" target="_blank" rel="noreferrer">${esc(p.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`],
+              [capacityOf(p.type) ? capacityOf(p.type)[0].toUpperCase() + capacityOf(p.type).slice(1) : null, capacityOf(p.type) && (p.rooms ? num(p.rooms) : admin ? `<a href="#/partner/${p.id}/edit" class="muted">Add the number</a>` : '')],
               ['Partner since', p.accepted_at && fullDate(p.accepted_at)],
               ['Added', fullDate(p.created_at)],
             ]

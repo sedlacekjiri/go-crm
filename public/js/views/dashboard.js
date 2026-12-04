@@ -8,6 +8,7 @@ import {
   eventTimeText,
   marketingDeadlines,
   postWeekStats,
+  roomTotals,
   overdue,
   GOAL_METRICS,
   isPartnerSale,
@@ -64,6 +65,7 @@ export async function render(page, { isCurrent }) {
   const byId = new Map(state.partners.map((p) => [p.id, p]));
   const recent = state.activities.slice(0, 8);
   const maxStage = Math.max(1, ...STAGES.map((s) => count(s.value)));
+  const rooms = roomTotals(state.partners);
   const welcome = welcomeStats(state.partners, t);
   const lastWelcome = state.partners.filter((p) => p.welcome_sent).sort((a, b) => b.welcome_sent.localeCompare(a.welcome_sent)).slice(0, 5);
   const follows = nextFollowUps(state.partners);
@@ -78,11 +80,12 @@ export async function render(page, { isCurrent }) {
       ${isAdmin() ? '<div class="controls"><a class="btn" href="#/partners/new">+ Add partner</a></div>' : ''}
     </header>
 
-    <div class="kpis">
+    <div class="kpis five">
       ${kpi('Active partners', count('accepted'), `${count('in_talks')} interested · ${count('new')} to visit`)}
       ${kpi('Partner revenue · 30 days', money(p30.revenue, cur), `${p30.bookings} bookings`)}
       ${kpi('Share of all sales · 30 days', pct(p30.revenue, all30.revenue), all30.revenue ? `of ${money(all30.revenue, cur)}` : 'no sales imported yet')}
       ${kpi(`Visits · ${monthLabel(month).split(' ')[0]}`, actual.visits, target.visits !== undefined ? `target ${num(target.visits)}` : 'visits + meetings')}
+      ${kpi('Hotel rooms', num(rooms.all), `<b>${num(rooms.partners)}</b> at partners${rooms.all ? ` · ${pct(rooms.partners, rooms.all)}` : ''}${rooms.missing ? `<br><a href="#/partners?type=hotel">${num(rooms.missing)} of ${num(rooms.places)} without a number</a>` : ''}`)}
     </div>
 
     <div class="grid grid-side">

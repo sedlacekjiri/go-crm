@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  roomTotals,
   actuals,
   agenda,
   affiliateEarnings,
@@ -571,5 +572,17 @@ describe('map trips', async () => {
     assert.ok(url.includes('waypoints=Hotel%20Borg%2C%20P%C3%B3sth%C3%BAsstr%C3%A6ti%2011%2C%20Iceland'));
     assert.equal(directionsUrl([]), null);
     assert.ok(directionsUrl([{ name: 'KEX' }], 'Skógarhlíð 16, 105 Reykjavík').includes('origin=Sk%C3%B3garhl%C3%AD%C3%B0%2016%2C%20105%20Reykjav%C3%ADk%2C%20Iceland'));
+  });
+});
+
+describe('room totals', () => {
+  it('adds up rooms of hotels & guesthouses, and those at partners', () => {
+    const r = roomTotals([
+      { type: 'hotel', stage: 'accepted', rooms: 100 },
+      { type: 'guesthouse', stage: 'new', rooms: 20 },
+      { type: 'hotel', stage: 'contacted', rooms: null },
+      { type: 'hostel', stage: 'accepted', rooms: 80 },
+    ]);
+    assert.deepEqual(r, { all: 120, partners: 100, places: 3, partnerPlaces: 1, missing: 1 });
   });
 });
