@@ -166,106 +166,158 @@ export function partnershipModal(p, refresh) {
   const thisYear = Number(month.slice(0, 4));
   let status = p.status;
   const byYear = structuredClone(p.years ?? {});
-  let invoices = structuredClone(p.invoices ?? []);
+  const invoices = structuredClone(p.invoices ?? []);
   const years = [...new Set([thisYear, thisYear + 1, ...Object.keys(byYear).map(Number)])].sort().map(String);
   let year = years.includes(v.year) ? v.year : String(thisYear);
   const input = (name, label, attrs = '') => `<label class="field"><span>${label}</span><input class="input" name="${name}" value="${esc(p[name] ?? '')}" ${attrs} /></label>`;
   const area = (name, label, rows, attrs = '') => `<label class="field full"><span>${label}</span><textarea class="input" name="${name}" rows="${rows}" ${attrs}>${esc(p[name] ?? '')}</textarea></label>`;
   const links = [
-    href(p.website) && `<a class="link-btn" href="${esc(href(p.website))}" target="_blank" rel="noreferrer">Website ↗</a>`,
-    href(p.landing_page) && `<a class="link-btn" href="${esc(href(p.landing_page))}" target="_blank" rel="noreferrer">Landing page ↗</a>`,
-    /@/.test(p.email ?? '') && `<a class="link-btn" href="mailto:${esc(p.email)}">Write e-mail</a>`,
-    p.code && `<button type="button" class="link-btn" data-copy="${esc(p.code)}">Copy code</button>`,
+    href(p.website) && `<a class="btn secondary sm" href="${esc(href(p.website))}" target="_blank" rel="noreferrer">Website ↗</a>`,
+    href(p.landing_page) && `<a class="btn secondary sm" href="${esc(href(p.landing_page))}" target="_blank" rel="noreferrer">Landing page ↗</a>`,
+    /@/.test(p.email ?? '') && `<a class="btn secondary sm" href="mailto:${esc(p.email)}">Write e-mail</a>`,
+    p.code && `<button type="button" class="btn secondary sm" data-copy="${esc(p.code)}">Copy code</button>`,
   ].filter(Boolean);
+  // One card per topic; the menu on top jumps to them and shows which one you're looking at.
+  const card = (id, title, hint, body, controls = '') => `<section class="ps-card" id="ps-${id}">
+      <header><div><h3>${title}</h3><p>${hint}</p></div>${controls}</header>${body}</section>`;
+  const menu = [['company', 'Company'], ['deal', 'Deal & code'], ['money', 'Money'], ['done', 'Done'], ['billing', 'Billing'], ['staff', 'Staff offer'], ['comment', 'Comment']];
   const m = openModal(
     p.id ? p.name : 'New partnership',
     `<form>
-      ${p.id ? `<div class="line" style="margin:-6px 0 4px">${links.join('')}<span class="muted small">updated ${esc(shortDate(p.updated_at?.slice(0, 10)))}</span></div>` : ''}
-      <div class="field"><span>Status</span><div class="chips wrap-chips" data-status>${PSHIP_STATUSES.map(
-        (s) => `<button type="button" data-v="${s.value}" title="${esc(s.hint)}" aria-pressed="${status === s.value}">${s.label}</button>`
-      ).join('')}</div></div>
-
-      <h3 class="sec">Company</h3>
-      <div class="form-grid">
-        ${input('name', 'Name *', 'required')}
-        <label class="field"><span>Type</span><select class="input" name="category">${options(PSHIP_CATEGORIES, p.category, { empty: '–' })}</select></label>
-        ${input('offer', 'What they do', 'placeholder="e.g. whale watching"')}
-        ${input('email', 'E-mail', 'placeholder="one or more"')}
-        ${input('website', 'Website', 'placeholder="e.g. krauma.is"')}
-        ${input('landing_page', 'Our landing page', 'placeholder="page they made for our guests"')}
-      </div>
-
-      <h3 class="sec">Deal & code</h3>
-      <div class="form-grid">
-        ${input('commission', 'Commission to us (%)', 'placeholder="e.g. 10"')}
-        ${input('discount', 'Discount for guests (%)', 'placeholder="e.g. 10"')}
-        ${input('code', 'Discount code')}
-        ${input('code_status', 'Code status', 'placeholder="e.g. active until April"')}
-      </div>
-
-      <h3 class="sec">Money & what’s done</h3>
-      <div class="chips wrap-chips" data-years></div>
-      <div data-year></div>
-
-      <h3 class="sec">Ad invoices</h3>
-      <div data-invoices></div>
-
-      <h3 class="sec">Invoicing</h3>
-      <div class="form-grid">
-        ${input('invoicing', 'How often', 'placeholder="e.g. once a year"')}
-        ${input('company_id', 'Company ID (kennitala)')}
-        ${input('billing_email', 'Billing e-mail')}
-        ${area('payment_note', 'Payments so far', 2)}
-      </div>
-
-      <h3 class="sec">Offer for our staff</h3>
-      <div class="form-grid">
-        ${input('staff_discount', 'Staff discount', 'placeholder="e.g. 20% or free"')}
-        ${input('staff_code', 'Staff code')}
-        ${input('staff_request', 'Did we ask them?', 'placeholder="e.g. sent"')}
-        ${area('staff_info', 'How it works', 3)}
-      </div>
-
-      <h3 class="sec">Comment</h3>
-      <textarea class="input" name="comment" rows="4" aria-label="Comment">${esc(p.comment ?? '')}</textarea>
-      ${admin ? `<button class="btn block" type="submit">${p.id ? 'Save' : 'Add partnership'}</button>` : ''}
-      ${admin && p.id ? '<button class="btn danger block" type="button" data-remove>Delete</button>' : ''}
+      <nav class="ps-menu" aria-label="Sections">${menu.map(([id, label]) => `<button type="button" data-go="${id}">${label}</button>`).join('')}</nav>
+      ${card(
+        'company',
+        'Company',
+        'Who they are and how to reach them',
+        `${links.length ? `<div class="ps-links">${links.join('')}</div>` : ''}
+        <div class="field"><span>Status</span><div class="chips wrap-chips" data-status>${PSHIP_STATUSES.map(
+          (s) => `<button type="button" data-v="${s.value}" title="${esc(s.hint)}" aria-pressed="${status === s.value}">${s.label}</button>`
+        ).join('')}</div></div>
+        <div class="form-grid">
+          ${input('name', 'Name *', 'required')}
+          <label class="field"><span>Type</span><select class="input" name="category">${options(PSHIP_CATEGORIES, p.category, { empty: '–' })}</select></label>
+          ${input('offer', 'What they do', 'placeholder="e.g. whale watching"')}
+          ${input('email', 'E-mail', 'placeholder="one or more"')}
+          ${input('website', 'Website', 'placeholder="e.g. krauma.is"')}
+          ${input('landing_page', 'Our landing page', 'placeholder="page they made for our guests"')}
+        </div>`
+      )}
+      ${card(
+        'deal',
+        'Deal & code',
+        'What we get and what our guests get',
+        `<div class="form-grid">
+          ${input('commission', 'Commission to us (%)', 'placeholder="e.g. 10"')}
+          ${input('discount', 'Discount for guests (%)', 'placeholder="e.g. 10"')}
+          ${input('code', 'Discount code')}
+          ${input('code_status', 'Code status', 'placeholder="e.g. active until April"')}
+        </div>`
+      )}
+      ${card('money', 'Money', 'Commission and ads, year by year', '<div class="ps-money" data-year></div>', '<div class="chips" data-years></div>')}
+      ${card('done', 'Done in <span data-done-year></span>', 'Tick what’s finished for the year', '<div class="ps-steps" data-steps></div>')}
+      ${card(
+        'billing',
+        'Billing details',
+        'Where the invoices go',
+        `<div class="form-grid">
+          ${input('company_id', 'Company ID (kennitala)')}
+          ${input('billing_email', 'Billing e-mail')}
+          ${input('invoicing', 'How often we invoice', 'placeholder="e.g. once a year"')}
+          ${area('payment_note', 'Notes about payments', 2)}
+        </div>`
+      )}
+      ${card(
+        'staff',
+        'Offer for our staff',
+        'The perk our own people get',
+        `<div class="form-grid">
+          ${input('staff_discount', 'Staff discount', 'placeholder="e.g. 20% or free"')}
+          ${input('staff_code', 'Staff code')}
+          ${input('staff_request', 'Did we ask them?', 'placeholder="e.g. sent"')}
+          ${area('staff_info', 'How it works', 3)}
+        </div>`
+      )}
+      ${card('comment', 'Comment', 'Anything else worth knowing', `<textarea class="input" name="comment" rows="4" aria-label="Comment">${esc(p.comment ?? '')}</textarea>`)}
+      ${
+        admin
+          ? `<footer class="ps-foot">${p.id ? `<button class="btn danger" type="button" data-remove>Delete</button><span class="muted small">updated ${esc(shortDate(p.updated_at?.slice(0, 10)))}</span>` : ''}
+            <button class="btn" type="submit">${p.id ? 'Save' : 'Add partnership'}</button></footer>`
+          : ''
+      }
     </form>`
   );
+  const modal = m.el.querySelector('.modal');
+  modal.classList.add('ps-modal');
+  const pill = document.createElement('span');
+  modal.querySelector('.modal-head h2').after(pill);
+  const drawPill = () => (pill.innerHTML = p.id ? badge(status) : '');
+  drawPill();
   const form = m.el.querySelector('form');
   const $ = (sel) => m.el.querySelector(sel);
 
-  // The year and invoice inputs have no name, so they stay out of formData and are kept here.
+  // The year, payment and invoice inputs have no name, so they stay out of formData and are kept here.
+  const inYear = (i) => !i.month || i.month.startsWith(year);
+  const paidInput = (attrs, date) => `<input class="input ${date ? 'is-paid' : ''}" type="date" ${attrs} value="${esc(date ?? '')}" aria-label="Paid on" />`;
+  const paidCellInput = (attrs, date) => `<label class="ps-date"><span>Paid on</span>${paidInput(attrs, date)}</label>`;
+  const numInput = (attrs, n, label) => `<input class="input num" type="number" min="0" step="1" ${attrs} value="${esc(n ?? '')}" placeholder="ISK" aria-label="${label}" />`;
+  const remove = (attr, n, label) => (admin ? `<button type="button" class="ps-x" ${attr}="${n}" aria-label="${label}" title="${label}">×</button>` : '<span></span>');
   const drawYear = () => {
     const y = byYear[year] ?? {};
-    const monthly = invoices.some((i) => i.month?.startsWith(year));
     const payments = commissionPayments(y);
-    const paidInput = (attrs, date) => `<input class="input sm-input ${date ? 'is-paid' : ''}" type="date" ${attrs} value="${esc(date ?? '')}" aria-label="Paid on" />`;
+    const shown = invoices.map((i, n) => ({ ...i, n })).filter(inYear);
     $('[data-years]').innerHTML = years.map((x) => `<button type="button" data-y="${x}" aria-pressed="${x === year}">${x}</button>`).join('');
-    $('[data-year]').innerHTML = `<div style="margin-top:8px">
-        <label class="field"><span>Commission ${year} – total (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="commission" value="${y.commission ?? ''}" /></label>
-        <ul class="ps-invoices ps-payments">${payments
-          .map(
-            (x, n) => `<li>
-              <input class="input sm-input num" type="number" min="0" step="1" data-p="${n}" data-k="amount" value="${esc(x.amount ?? '')}" placeholder="ISK" aria-label="Payment in ISK" />
-              <label class="check">Paid on ${paidInput(`data-p="${n}" data-k="paid"`, x.paid)}</label>
-              <input class="input sm-input ps-note" data-p="${n}" data-k="note" value="${esc(x.note ?? '')}" placeholder="Note, e.g. May–August" aria-label="Note" />
-              ${admin ? `<button type="button" class="link-btn muted" data-del-payment="${n}" aria-label="Remove payment">×</button>` : ''}
-            </li>`
-          )
-          .join('')}</ul>
-        <div class="line">${admin ? '<button type="button" class="link-btn" data-add-payment>+ Add payment</button>' : ''}<span class="small" data-open-sum></span></div>
+    $('[data-done-year]').textContent = year;
+    $('[data-steps]').innerHTML = PSHIP_STEPS.map((s) => `<label class="ps-step"><input type="checkbox" data-m="${s.value}" ${y[s.value] ? 'checked' : ''} /> ${s.label}</label>`).join('');
+    $('[data-year]').innerHTML = `<div class="ps-box">
+        <div class="ps-box-head"><h4>Commission ${year}</h4><span class="small" data-open-sum="commission"></span></div>
+        <label class="field"><span>Total (ISK)</span>${numInput('data-m="commission"', y.commission, 'Commission total in ISK')}</label>
+        ${
+          payments.length
+            ? `<ul class="ps-rows payments"><li class="head"><span>Payment</span><span>Paid on</span><span>Note</span></li>${payments
+                .map(
+                  (x, n) => `<li>
+                    ${numInput(`data-p="${n}" data-k="amount"`, x.amount, 'Payment in ISK')}
+                    ${paidCellInput(`data-p="${n}" data-k="paid"`, x.paid)}
+                    <input class="input wide" data-p="${n}" data-k="note" value="${esc(x.note ?? '')}" placeholder="e.g. May–August" aria-label="Note" />
+                    ${remove('data-del-payment', n, 'Remove payment')}
+                  </li>`
+                )
+                .join('')}</ul>`
+            : ''
+        }
+        ${admin ? '<button type="button" class="link-btn" data-add-payment>+ Add payment</button>' : ''}
       </div>
-      <div class="form-grid" style="margin-top:16px">
-        <label class="field"><span>Ads ${year} (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="ad" value="${y.ad ?? ''}" /></label>
-        ${monthly ? '<div class="field"><span>Paid on</span><small>Set for each invoice below</small></div>' : `<div class="field"><span>Paid on</span>${paidInput('data-m="ad_paid"', y.ad_paid)}</div>`}
-      </div>
-      <div class="ps-steps">${PSHIP_STEPS.map((s) => `<label class="check"><input type="checkbox" data-m="${s.value}" ${y[s.value] ? 'checked' : ''} /> ${s.label}</label>`).join('')}</div>`;
+      <div class="ps-box">
+        <div class="ps-box-head"><h4>Ads ${year}</h4><span class="small" data-open-sum="ad"></span></div>
+        <div class="form-grid">
+          <label class="field"><span>Total (ISK)</span>${numInput('data-m="ad"', y.ad, 'Ads total in ISK')}</label>
+          ${shown.length ? '' : `<label class="field"><span>Paid on</span>${paidInput('data-m="ad_paid"', y.ad_paid)}</label>`}
+        </div>
+        ${
+          shown.length
+            ? `<ul class="ps-rows invoices"><li class="head"><span>Invoice for</span><span>Amount</span><span>Sent</span><span>Paid on</span></li>${shown
+                .map(
+                  (i) => `<li>
+                    <input class="input" type="month" data-i="${i.n}" data-k="month" value="${esc(i.month)}" aria-label="Month" required />
+                    ${numInput(`data-i="${i.n}" data-k="amount"`, i.amount, 'Amount in ISK')}
+                    <label class="check"><input type="checkbox" data-i="${i.n}" data-k="sent" ${i.sent ? 'checked' : ''} aria-label="Sent" /><span>Sent</span></label>
+                    ${paidCellInput(`data-i="${i.n}" data-k="paid"`, i.paid)}
+                    ${remove('data-del-invoice', i.n, 'Remove invoice')}
+                    ${i.note ? `<span class="muted small note">${esc(i.note)}</span>` : ''}
+                  </li>`
+                )
+                .join('')}</ul>`
+            : ''
+        }
+        ${admin ? '<button type="button" class="link-btn" data-add-invoice>+ Add invoice</button>' : ''}
+      </div>`;
     drawOpen();
   };
   const drawOpen = () => {
-    const s = pshipPaid({ years: byYear }, year, 'commission');
-    $('[data-open-sum]').innerHTML = paidLine(s.paid, s.amount);
+    for (const kind of ['commission', 'ad']) {
+      const s = pshipPaid({ years: byYear, invoices: invoices.filter((i) => i.month) }, year, kind);
+      $(`[data-open-sum="${kind}"]`).innerHTML = s.amount ? paidLine(s.paid, s.amount) : '';
+    }
   };
   // The year's payments as a list that can be edited (takes over the old single paid date).
   const editPayments = () => {
@@ -274,26 +326,26 @@ export function partnershipModal(p, refresh) {
     delete y.commission_paid;
     return y;
   };
-  const drawInvoices = () => {
-    $('[data-invoices]').innerHTML = `${
-      invoices.length
-        ? `<ul class="ps-invoices">${invoices
-            .map(
-              (i, n) => `<li>
-                <input class="input sm-input" type="month" data-i="${n}" data-k="month" value="${esc(i.month)}" aria-label="Month" required />
-                <input class="input sm-input num" type="number" min="0" step="1" data-i="${n}" data-k="amount" value="${esc(i.amount ?? '')}" placeholder="ISK" aria-label="Amount in ISK" />
-                <label class="check"><input type="checkbox" data-i="${n}" data-k="sent" ${i.sent ? 'checked' : ''} /> Sent</label>
-                <label class="check">Paid <input class="input sm-input ${i.paid ? 'is-paid' : ''}" type="date" data-i="${n}" data-k="paid" value="${esc(i.paid ?? '')}" /></label>
-                ${admin ? `<button type="button" class="link-btn muted" data-del-invoice="${n}" aria-label="Remove invoice">×</button>` : ''}
-                ${i.note ? `<span class="muted small">${esc(i.note)}</span>` : ''}
-              </li>`
-            )
-            .join('')}</ul>`
-        : '<p class="muted small">No ad invoices.</p>'
-    }${admin ? '<button type="button" class="link-btn" data-add-invoice>+ Add invoice</button>' : ''}`;
-  };
   drawYear();
-  drawInvoices();
+
+  // The menu follows the scroll: the active section is the last one that reached the top.
+  const cards = [...m.el.querySelectorAll('.ps-card')];
+  const nav = $('.ps-menu');
+  let picked = null; // a clicked section stays marked, even one too close to the end to reach the top
+  const spy = () => {
+    const line = nav.getBoundingClientRect().bottom + 40;
+    const atEnd = modal.scrollTop > 0 && modal.scrollTop + modal.clientHeight >= modal.scrollHeight - 4;
+    const now = picked ?? (atEnd ? cards.at(-1) : (cards.filter((c) => c.getBoundingClientRect().top <= line).at(-1) ?? cards[0]));
+    nav.querySelectorAll('button').forEach((b) => {
+      const on = `ps-${b.dataset.go}` === now.id;
+      if (on && b.getAttribute('aria-current') !== 'true') nav.scrollTo({ left: b.offsetLeft - nav.clientWidth / 2 + b.offsetWidth / 2 });
+      b.setAttribute('aria-current', String(on));
+    });
+    cards.forEach((c) => c.classList.toggle('now', c === now));
+  };
+  modal.addEventListener('scroll', spy, { passive: true });
+  for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) modal.addEventListener(e, () => (picked = null), { passive: true });
+  spy();
 
   form.addEventListener('input', (e) => {
     const t = e.target;
@@ -306,15 +358,20 @@ export function partnershipModal(p, refresh) {
       const sum = y.payments.reduce((n, x) => n + (x.amount ?? 0), 0);
       if (sum > (y.commission ?? 0)) form.querySelector('[data-m="commission"]').value = y.commission = sum;
     } else if (t.dataset.i) invoices[t.dataset.i][t.dataset.k] = val;
-    if (t.dataset.m || t.dataset.p) drawOpen();
+    if (t.dataset.m || t.dataset.p || t.dataset.i) drawOpen();
     if (t.type === 'date') t.classList.toggle('is-paid', !!val);
   });
   form.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
-    if (d.v) {
+    if (d.go) {
+      picked = $(`#ps-${d.go}`);
+      picked.scrollIntoView({ behavior: 'smooth' });
+      spy();
+    } else if (d.v) {
       status = d.v;
+      drawPill();
       m.el.querySelectorAll('[data-status] button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     } else if (d.y) {
       year = d.y;
@@ -332,15 +389,16 @@ export function partnershipModal(p, refresh) {
       editPayments().payments.splice(Number(d.delPayment), 1);
       drawYear();
     } else if ('addInvoice' in d) {
-      // The next month after the last one, for the same amount.
-      const last = invoices.at(-1);
-      const [y, mo] = (last?.month || '').split('-').map(Number);
-      invoices.push({ month: last?.month ? (mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`) : month, amount: last?.amount ?? null, sent: false });
-      drawInvoices();
+      // The month after the year's last one, for the same amount (after December: next year's tab).
+      const last = invoices.filter((i) => i.month?.startsWith(year)).sort((x, y) => x.month.localeCompare(y.month)).at(-1);
+      const [y, mo] = (last?.month ?? '').split('-').map(Number);
+      const next = !last ? (year === String(thisYear) ? month : `${year}-01`) : mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+      invoices.push({ month: next, amount: last?.amount ?? null, sent: false });
+      year = next.slice(0, 4);
+      if (!years.includes(year)) years.push(year);
       drawYear();
     } else if (d.delInvoice) {
-      invoices = invoices.filter((_, n) => n !== Number(d.delInvoice));
-      drawInvoices();
+      invoices.splice(Number(d.delInvoice), 1);
       drawYear();
     } else if ('remove' in d) {
       if (!confirm(`Delete ${p.name}?`)) return;
