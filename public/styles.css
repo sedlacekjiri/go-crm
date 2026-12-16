@@ -940,6 +940,16 @@ button.row:hover { background: var(--surface-2); }
   .collab-card .table-wrap { display: none; }
   .collab-cards { display: block; }
 }
+/* Partnerships */
+.cphase.ps-active { background: var(--good-soft); color: var(--good); }
+.cphase.ps-talks { background: color-mix(in srgb, var(--car) 14%, transparent); color: var(--car); }
+.cphase.ps-contacted { background: color-mix(in srgb, var(--mkt) 14%, transparent); color: var(--mkt); }
+.cphase.ps-ending { background: var(--warn-soft); color: var(--warn); }
+.cphase.ps-declined { color: var(--text-3); text-decoration: line-through; }
+.ps-steps { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; }
+.ps-invoices { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.ps-invoices li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ps-invoices .sm-input { padding-right: 10px; } .ps-invoices .num { width: 110px; }
 .import-sheets td, .import-sheets th { padding: 6px; } .import-sheets tr.muted td { color: var(--text-3); }
 .nav-label { font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; padding: 16px 12px 6px; }
 .sheet-label { font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; padding: 12px 12px 4px; }

@@ -968,7 +968,7 @@ const MONTH_PREFIXES = [
   ['ja', 1], ['f', 2], ['mar', 3], ['ap', 4], ['mai', 5], ['may', 5], ['jun', 6], ['jul', 7],
   ['ag', 8], ['au', 8], ['se', 9], ['ok', 10], ['oc', 10], ['no', 11], ['de', 12],
 ];
-function monthOfName(word) {
+export function monthOfName(word) {
   const w = word.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   return MONTH_PREFIXES.find(([p]) => w.startsWith(p))?.[1] ?? null;
 }

@@ -140,7 +140,7 @@ function userModal(u, done) {
       </div>
       <div class="field"><span>Sees these sections</span>
         <label class="check"><input type="checkbox" name="s_sales" ${u.sections?.includes('sales') ? 'checked' : ''} /> Sales – Partners, Pipeline, Sales, Goals, Sales tasks</label>
-        <label class="check"><input type="checkbox" name="s_marketing" ${u.sections?.includes('marketing') ? 'checked' : ''} /> Marketing – Marketing, Collaborators, Marketing tasks</label>
+        <label class="check"><input type="checkbox" name="s_marketing" ${u.sections?.includes('marketing') ? 'checked' : ''} /> Marketing – Marketing, Collaborators, Partnerships, Marketing tasks</label>
       </div>
       <div class="field"><span>Role</span>
         <select class="input" name="role">

@@ -77,6 +77,7 @@ export const state = {
   payouts: [],
   notes: [],
   collaborators: [],
+  partnerships: [],
   goals: [],
   salesInfo: null,
 };

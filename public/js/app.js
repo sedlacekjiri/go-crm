@@ -18,6 +18,7 @@ import * as tasks from './views/tasks.js';
 import * as team from './views/team.js';
 import * as marketing from './views/marketing.js';
 import * as collaborators from './views/collaborators.js';
+import * as partnerships from './views/partnerships.js';
 import * as report from './views/report.js';
 import * as library from './views/library.js';
 import * as mapView from './views/map.js';
@@ -35,6 +36,7 @@ const NAV = [
   { href: '#/goals', key: 'goals', label: 'Goals', icon: ICONS.goals, group: 'Sales' },
   { href: '#/marketing', key: 'marketing', label: 'Marketing', icon: ICONS.marketing, group: 'Marketing' },
   { href: '#/collaborators', key: 'collaborators', label: 'Collaborators', icon: ICONS.collab, group: 'Marketing' },
+  { href: '#/partnerships', key: 'partnerships', label: 'Partnerships', icon: ICONS.link, group: 'Marketing' },
   { href: '#/files', key: 'files', label: 'Files', icon: ICONS.files, group: 'Marketing' },
   { href: '#/report', key: 'report', label: 'Report', icon: ICONS.report, group: 'Marketing' },
 ];
@@ -66,6 +68,7 @@ const ROUTES = [
   { re: /^\/team$/, nav: 'team', view: team },
   { re: /^\/marketing$/, nav: 'marketing', view: marketing },
   { re: /^\/collaborators$/, nav: 'collaborators', view: collaborators },
+  { re: /^\/partnerships$/, nav: 'partnerships', view: partnerships },
   { re: /^\/report$/, nav: 'report', view: report },
   { re: /^\/files$/, nav: 'files', view: library },
   { re: /^\/pipeline$/, nav: 'pipeline', view: pipeline },

@@ -1,9 +1,11 @@
-// Global search (top bar / ⌘K): partners, tasks, posts, events and collaborators in one list.
+// Global search (top bar / ⌘K): partners, tasks, posts, events, collaborators and partnerships in one list.
 import { eventModal } from './events.js';
 import { typeLabel } from './lib.js';
+import { pshipStatusLabel } from './partnerships.js';
 import { can, state } from './store.js';
 import { esc, shortDate } from './util.js';
 import { postModal } from './views/marketing.js';
+import { partnershipModal } from './views/partnerships.js';
 import { taskModal } from './views/tasks.js';
 
 const norm = (s) =>
@@ -61,6 +63,11 @@ function groups(query, { navigate, refresh }) {
     out.push({
       title: 'Collaborators',
       items: collabs.map((c) => ({ label: c.name, meta: c.vehicle ?? '', open: () => navigate('#/collaborators') })),
+    });
+    const pships = pick(state.partnerships ?? [], (p) => p.name, (p) => [p.offer, p.code]);
+    out.push({
+      title: 'Partnerships',
+      items: pships.map((p) => ({ label: p.name, meta: pshipStatusLabel(p.status), open: () => partnershipModal(p, refresh) })),
     });
   }
   const events = pick(state.events ?? [], (e) => e.title, (e) => [e.location]);

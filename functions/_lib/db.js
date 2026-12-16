@@ -394,6 +394,35 @@ const SCHEMA = [
     updated_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS collaborators_dates ON collaborators (pickup_date)`,
+  // Companies we exchange codes, commission and ads with. years / invoices: JSON, see api/partnerships.js.
+  `CREATE TABLE IF NOT EXISTS partnerships (
+    id TEXT PRIMARY KEY,
+    import_key TEXT UNIQUE,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'idea',
+    category TEXT,
+    offer TEXT,
+    email TEXT,
+    website TEXT,
+    commission TEXT,
+    discount TEXT,
+    code TEXT,
+    code_status TEXT,
+    landing_page TEXT,
+    invoicing TEXT,
+    company_id TEXT,
+    billing_email TEXT,
+    payment_note TEXT,
+    staff_discount TEXT,
+    staff_code TEXT,
+    staff_info TEXT,
+    staff_request TEXT,
+    comment TEXT,
+    years TEXT,
+    invoices TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     email TEXT,
@@ -589,6 +618,15 @@ export function cleanSubtasks(list) {
     .filter((s) => s.title)
     .slice(0, 50);
   return out.length ? JSON.stringify(out) : null;
+}
+
+// A column stored as JSON text; `fallback` when it's empty or broken.
+export function parseJson(v, fallback) {
+  try {
+    return (v && JSON.parse(v)) || fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 // tasks.subtasks / posts.subtasks are stored as JSON text.
