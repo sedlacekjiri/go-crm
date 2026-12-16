@@ -32,6 +32,7 @@ export const PSHIP_STEPS = [
   { value: 'sign', label: 'Sign' },
   { value: 'tv', label: 'TV ad' },
   { value: 'brochure', label: 'Brochure ad' },
+  { value: 'web', label: 'Website' }, // they're on our website (not in the workbook; 'website' is their own address)
 ];
 
 // "10" → "10%", "10 til 15" → "10–15%", other text stays as written.

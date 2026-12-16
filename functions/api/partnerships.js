@@ -1,7 +1,7 @@
 // /api/partnerships (Marketing edit access) — companies we exchange codes, commission and ads with
 // (replaces the "PARTNERSHIPS - FYRIRTÆKI" workbook).
 //   POST   { id?, name, status, category, …, years, invoices }   create / update (only fields sent)
-//            years:    { "2026": { commission, ad (ISK), ad_paid (date), reminder, confirmation, sign, tv, brochure,
+//            years:    { "2026": { commission, ad (ISK), ad_paid (date), reminder, confirmation, sign, tv, brochure, web,
 //                                payments: [{ amount, paid (date), note }] } }   commission, often paid in parts
 //            invoices: [{ month: "2026-12", amount, note, sent, paid (date) }]   ad invoices
 //   POST   { import: [rows] }   from the workbook (parsePartnershipBook in public/js/partnerships.js);
@@ -14,7 +14,7 @@ import { mergeYears } from '../_lib/partnerships.js';
 
 const STATUSES = ['active', 'talks', 'contacted', 'idea', 'ending', 'staff', 'declined'];
 const CATEGORIES = ['baths', 'boats', 'adventure', 'tours', 'shows', 'food', 'other'];
-const STEPS = ['reminder', 'confirmation', 'sign', 'tv', 'brochure'];
+const STEPS = ['reminder', 'confirmation', 'sign', 'tv', 'brochure', 'web'];
 const MAX_ISK = 1_000_000_000;
 
 function cleanYears(v) {
