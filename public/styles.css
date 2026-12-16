@@ -948,6 +948,7 @@ button.row:hover { background: var(--surface-2); }
 .cphase.ps-declined { color: var(--text-3); text-decoration: line-through; }
 .ps-site { color: var(--car); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ps-site:hover { text-decoration: underline; }
+.ps-done { font-size: 12px; line-height: 1.5; color: var(--text); } .ps-done span { white-space: nowrap; }
 .ps-paid { color: var(--good); font-weight: 700; }
 .input.is-paid { border-color: var(--good); background: var(--good-soft); color: var(--good); font-weight: 600; }
 .collab-table tr.row-paid td, .collab-cards li.row-paid { background: var(--good-soft); }

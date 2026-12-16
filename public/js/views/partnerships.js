@@ -29,8 +29,8 @@ function paidCell(p, year, kind) {
 const paidLine = (paid, amount) => (amount ? `<span class="ps-paid">${isk(paid)} paid</span>${amount > paid ? ` · ${isk(amount - paid)} open` : ''}` : '–');
 const steps = (p, year) =>
   PSHIP_STEPS.filter((s) => p.years?.[year]?.[s.value])
-    .map((s) => `<span class="flag on">✓ ${s.label}</span>`)
-    .join('');
+    .map((s) => `<span>${s.label}</span>`)
+    .join(' · ');
 
 export function render(page, ctx) {
   const admin = isAdmin();
@@ -94,7 +94,7 @@ export function render(page, ctx) {
                 <td>${badge(p.status)}</td>
                 <td class="r num nowrap">${paidCell(p, v.year, 'commission')}</td>
                 <td class="r num nowrap">${paidCell(p, v.year, 'ad')}</td>
-                <td class="opt"><div class="flags">${steps(p, v.year)}</div></td>
+                <td class="opt"><div class="ps-done">${steps(p, v.year)}</div></td>
               </tr>`
             )
             .join('')}</tbody>
@@ -108,7 +108,7 @@ export function render(page, ctx) {
               <div class="muted small">${[pshipCategoryLabel(p.category), p.commission ? `${percentText(p.commission)} to us` : null, p.discount ? `${percentText(p.discount)} for guests` : null, p.code].filter(Boolean).map(esc).join(' · ')}</div>
               ${site(p) ? `<div>${site(p)}</div>` : ''}
               ${y.commission || y.ad ? `<div class="cc-money num">${y.commission ? `<div>Commission ${paidCell(p, v.year, 'commission')}</div>` : ''}${y.ad ? `<div>Ads ${paidCell(p, v.year, 'ad')}</div>` : ''}</div>` : ''}
-              <div class="flags">${steps(p, v.year)}</div>
+              <div class="ps-done">${steps(p, v.year)}</div>
             </li>`;
           })
           .join('')}</ul>
