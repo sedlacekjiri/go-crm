@@ -953,8 +953,9 @@ button.row:hover { background: var(--surface-2); }
 .collab-table tr.row-paid td, .collab-cards li.row-paid { background: var(--good-soft); }
 .ps-steps { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; }
 .ps-invoices { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.ps-payments { margin-top: 10px; }
 .ps-invoices li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ps-invoices .sm-input { padding-right: 10px; } .ps-invoices .num { width: 110px; }
+.ps-invoices .sm-input { padding-right: 10px; } .ps-invoices .ps-note { flex: 1; min-width: 150px; } .ps-invoices .num { width: 110px; }
 .import-sheets td, .import-sheets th { padding: 6px; } .import-sheets tr.muted td { color: var(--text-3); }
 .nav-label { font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; padding: 16px 12px 6px; }
 .sheet-label { font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; padding: 12px 12px 4px; }

@@ -43,16 +43,35 @@ export function percentText(v) {
   return /^\d+(?:[.,]\d+)?$/.test(s) ? `${s}%` : s;
 }
 
-// Has the year's commission / ads been paid? Ads with monthly invoices are paid invoice by invoice.
-// → { amount, paid (ISK), date (once all of it is paid), part ("2/5 paid" while only some is) }
+// The year's commission payments: [{ amount, paid (date or null), note }]. Before payments could be
+// split there was one date for the whole amount, which counts as a single payment.
+export const commissionPayments = (y) => y?.payments ?? (y?.commission_paid ? [{ amount: y.commission ?? 0, paid: y.commission_paid, note: null }] : []);
+const sumAmounts = (list) => list.reduce((n, x) => n + (x.amount ?? 0), 0);
+
+// The payments once everything still open is paid on `date`.
+export function payRest(y, date) {
+  const list = commissionPayments(y).map((x) => ({ ...x, paid: x.paid ?? date }));
+  const rest = (y?.commission ?? 0) - sumAmounts(list);
+  return rest > 0 ? [...list, { amount: rest, paid: date, note: null }] : list;
+}
+
+// Has the year's commission / ads been paid? Commission can come in several payments, ads with
+// monthly invoices are paid invoice by invoice.
+// → { amount, paid (ISK), date (once all of it is paid), part (what to say while only some is) }
 export function pshipPaid(p, year, kind) {
   const y = p.years?.[year] ?? {};
   const amount = y[kind] ?? 0;
-  const invoices = kind === 'ad' ? (p.invoices ?? []).filter((i) => i.month.startsWith(year)) : [];
-  if (!invoices.length) return { amount, paid: y[`${kind}_paid`] ? amount : 0, date: y[`${kind}_paid`] ?? null, part: null };
+  if (kind === 'commission') {
+    const done = commissionPayments(y).filter((x) => x.paid);
+    const paid = sumAmounts(done);
+    const all = amount > 0 && paid >= amount;
+    return { amount, paid: Math.min(amount, paid), date: all ? done.map((x) => x.paid).sort().at(-1) : null, part: paid && !all ? `${done.length} payment${done.length === 1 ? '' : 's'}` : null };
+  }
+  const invoices = (p.invoices ?? []).filter((i) => i.month.startsWith(year));
+  if (!invoices.length) return { amount, paid: y.ad_paid ? amount : 0, date: y.ad_paid ?? null, part: null };
   const paid = invoices.filter((i) => i.paid);
   if (paid.length === invoices.length) return { amount, paid: amount, date: paid.map((i) => i.paid).sort().at(-1), part: null };
-  return { amount, paid: Math.min(amount, paid.reduce((n, i) => n + (i.amount ?? 0), 0)), date: null, part: `${paid.length}/${invoices.length} paid` };
+  return { amount, paid: Math.min(amount, sumAmounts(paid)), date: null, part: `${paid.length}/${invoices.length} paid` };
 }
 
 // Everything they owe us for the year is paid (false when there's nothing to pay).

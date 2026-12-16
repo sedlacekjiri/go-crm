@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { invoicesOf, parsePartnershipBook, percentText, pshipAllPaid, pshipPaid, pshipTotals } from '../public/js/partnerships.js';
+import { invoicesOf, parsePartnershipBook, payRest, percentText, pshipAllPaid, pshipPaid, pshipTotals } from '../public/js/partnerships.js';
 
 // Made-up companies in the layout of the "PARTNERSHIPS - FYRIRTÆKI" workbook.
 const HEAD = ['FYRIRTÆKI', 'EMAIL', 'HVAÐ?', 'Web', '% COM', '% AFSL', 'UPPHÆÐ', 'SÍÐASTA ÚTBORGUN', 'STAÐA KÓÐA', 'COMMENT', 'ÁMMIN.PÓST', 'AD MONEYS'];
@@ -94,6 +94,15 @@ describe('partnerships workbook', () => {
     assert.equal(pshipPaid(p, '2026', 'ad').date, '2026-07-02');
     assert.equal(pshipAllPaid(p, '2026'), true);
     assert.equal(pshipAllPaid(p, '2027'), false);
+  });
+
+  it('splits commission into payments', () => {
+    const y = { commission: 130, payments: [{ amount: 80, paid: '2026-04-27' }, { amount: 30, paid: null }] };
+    const s = pshipPaid({ years: { 2026: y } }, '2026', 'commission');
+    assert.deepEqual([s.paid, s.date, s.part], [80, null, '1 payment']);
+    const rest = payRest(y, '2026-12-16');
+    assert.deepEqual(rest.map((x) => [x.amount, x.paid]), [[80, '2026-04-27'], [30, '2026-12-16'], [20, '2026-12-16']]);
+    assert.equal(pshipPaid({ years: { 2026: { ...y, payments: rest } } }, '2026', 'commission').date, '2026-12-16');
   });
 
   it('shows percentages', () => {

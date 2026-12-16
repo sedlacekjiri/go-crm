@@ -1,7 +1,8 @@
 // /api/partnerships (Marketing edit access) — companies we exchange codes, commission and ads with
 // (replaces the "PARTNERSHIPS - FYRIRTÆKI" workbook).
 //   POST   { id?, name, status, category, …, years, invoices }   create / update (only fields sent)
-//            years:    { "2026": { commission, ad (ISK), commission_paid, ad_paid (dates), reminder, confirmation, sign, tv, brochure } }
+//            years:    { "2026": { commission, ad (ISK), ad_paid (date), reminder, confirmation, sign, tv, brochure,
+//                                payments: [{ amount, paid (date), note }] } }   commission, often paid in parts
 //            invoices: [{ month: "2026-12", amount, note, sent, paid (date) }]   ad invoices
 //   POST   { import: [rows] }   from the workbook (parsePartnershipBook in public/js/partnerships.js);
 //          adds new companies and fills empty fields, never overwrites what's in the CRM
@@ -21,6 +22,15 @@ function cleanYears(v) {
     const row = {};
     for (const k of ['commission', 'ad']) if (int(y[k], 0, MAX_ISK)) row[k] = int(y[k], 0, MAX_ISK);
     for (const k of ['commission_paid', 'ad_paid']) if (isDate(y[k])) row[k] = y[k];
+    const payments = (Array.isArray(y.payments) ? y.payments : [])
+      .slice(0, 50)
+      .map((x) => ({ amount: int(x?.amount, 0, MAX_ISK), paid: isDate(x?.paid) ? x.paid : null, note: str(x?.note, 300) }))
+      .filter((x) => x.amount);
+    if (payments.length) {
+      row.payments = payments;
+      row.commission = Math.max(row.commission ?? 0, payments.reduce((n, x) => n + x.amount, 0));
+      delete row.commission_paid; // the single date from before payments could be split
+    }
     for (const k of STEPS) if (y[k]) row[k] = true;
     if (Object.keys(row).length) out[year] = row;
   }

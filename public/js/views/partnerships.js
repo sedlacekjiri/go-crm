@@ -1,7 +1,7 @@
 // Partnerships: companies we exchange discount codes, commission and ads with – one record per
 // company with the deal, the money per year, ad invoices and the offer for our own staff.
 import { emptyBox, kpi, pageHeader } from '../components.js';
-import { invoicesOf, parsePartnershipBook, percentText, PSHIP_CATEGORIES, PSHIP_STATUSES, PSHIP_STEPS, pshipAllPaid, pshipCategoryLabel, pshipPaid, pshipStatusLabel, pshipTotals } from '../partnerships.js';
+import { commissionPayments, invoicesOf, parsePartnershipBook, payRest, percentText, PSHIP_CATEGORIES, PSHIP_STATUSES, PSHIP_STEPS, pshipAllPaid, pshipCategoryLabel, pshipPaid, pshipStatusLabel, pshipTotals } from '../partnerships.js';
 import { today } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
 import { copyText, esc, formData, money, monthLabel, openModal, options, shortDate, toast } from '../util.js';
@@ -20,8 +20,10 @@ function paidCell(p, year, kind) {
   const s = pshipPaid(p, year, kind);
   if (!s.amount) return '–';
   if (s.date) return `<b class="ps-paid">${isk(s.amount)}</b><div class="ps-paid small">✓ Paid ${esc(shortDate(s.date))}</div>`;
+  const button = (label) => (isAdmin() ? `<div><button type="button" class="link-btn" data-paid="${p.id}" data-kind="${kind}">${label}</button></div>` : '');
+  if (s.part && kind === 'commission') return `${isk(s.amount)}<div class="ps-paid small" title="${s.part}">${isk(s.paid)} paid</div><div class="muted small">${isk(s.amount - s.paid)} open</div>${button('Mark rest paid')}`;
   if (s.part) return `${isk(s.amount)}<div class="muted small">${s.part}</div>`;
-  return `${isk(s.amount)}${isAdmin() ? `<div><button type="button" class="link-btn" data-paid="${p.id}" data-kind="${kind}">Mark paid</button></div>` : ''}`;
+  return `${isk(s.amount)}${button('Mark paid')}`;
 }
 const paidLine = (paid, amount) => (amount ? `<span class="ps-paid">${isk(paid)} paid</span>${amount > paid ? ` · ${isk(amount - paid)} open` : ''}` : '–');
 const steps = (p, year) =>
@@ -137,7 +139,8 @@ export function render(page, ctx) {
     const d = b.dataset;
     if (d.paid) {
       const p = all.find((x) => x.id === d.paid);
-      const years = { ...p.years, [v.year]: { ...p.years[v.year], [`${d.kind}_paid`]: today() } };
+      const y = p.years[v.year];
+      const years = { ...p.years, [v.year]: { ...y, ...(d.kind === 'commission' ? { payments: payRest(y, today()) } : { ad_paid: today() }) } };
       b.disabled = true;
       try {
         await api('/api/partnerships', { method: 'POST', body: { id: p.id, years } });
@@ -236,15 +239,40 @@ export function partnershipModal(p, refresh) {
   const drawYear = () => {
     const y = byYear[year] ?? {};
     const monthly = invoices.some((i) => i.month?.startsWith(year));
-    const paidOn = (kind) => `<label class="field"><span>Paid on</span><input class="input ${y[`${kind}_paid`] ? 'is-paid' : ''}" type="date" data-m="${kind}_paid" value="${esc(y[`${kind}_paid`] ?? '')}" /></label>`;
+    const payments = commissionPayments(y);
+    const paidInput = (attrs, date) => `<input class="input sm-input ${date ? 'is-paid' : ''}" type="date" ${attrs} value="${esc(date ?? '')}" aria-label="Paid on" />`;
     $('[data-years]').innerHTML = years.map((x) => `<button type="button" data-y="${x}" aria-pressed="${x === year}">${x}</button>`).join('');
-    $('[data-year]').innerHTML = `<div class="form-grid" style="margin-top:8px">
-        <label class="field"><span>Commission ${year} (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="commission" value="${y.commission ?? ''}" /></label>
-        ${paidOn('commission')}
+    $('[data-year]').innerHTML = `<div style="margin-top:8px">
+        <label class="field"><span>Commission ${year} – total (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="commission" value="${y.commission ?? ''}" /></label>
+        <ul class="ps-invoices ps-payments">${payments
+          .map(
+            (x, n) => `<li>
+              <input class="input sm-input num" type="number" min="0" step="1" data-p="${n}" data-k="amount" value="${esc(x.amount ?? '')}" placeholder="ISK" aria-label="Payment in ISK" />
+              <label class="check">Paid on ${paidInput(`data-p="${n}" data-k="paid"`, x.paid)}</label>
+              <input class="input sm-input ps-note" data-p="${n}" data-k="note" value="${esc(x.note ?? '')}" placeholder="Note, e.g. May–August" aria-label="Note" />
+              ${admin ? `<button type="button" class="link-btn muted" data-del-payment="${n}" aria-label="Remove payment">×</button>` : ''}
+            </li>`
+          )
+          .join('')}</ul>
+        <div class="line">${admin ? '<button type="button" class="link-btn" data-add-payment>+ Add payment</button>' : ''}<span class="small" data-open-sum></span></div>
+      </div>
+      <div class="form-grid" style="margin-top:16px">
         <label class="field"><span>Ads ${year} (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="ad" value="${y.ad ?? ''}" /></label>
-        ${monthly ? '<div class="field"><span>Paid on</span><small>Set for each invoice below</small></div>' : paidOn('ad')}
+        ${monthly ? '<div class="field"><span>Paid on</span><small>Set for each invoice below</small></div>' : `<div class="field"><span>Paid on</span>${paidInput('data-m="ad_paid"', y.ad_paid)}</div>`}
       </div>
       <div class="ps-steps">${PSHIP_STEPS.map((s) => `<label class="check"><input type="checkbox" data-m="${s.value}" ${y[s.value] ? 'checked' : ''} /> ${s.label}</label>`).join('')}</div>`;
+    drawOpen();
+  };
+  const drawOpen = () => {
+    const s = pshipPaid({ years: byYear }, year, 'commission');
+    $('[data-open-sum]').innerHTML = paidLine(s.paid, s.amount);
+  };
+  // The year's payments as a list that can be edited (takes over the old single paid date).
+  const editPayments = () => {
+    const y = (byYear[year] ??= {});
+    y.payments = commissionPayments(y);
+    delete y.commission_paid;
+    return y;
   };
   const drawInvoices = () => {
     $('[data-invoices]').innerHTML = `${
@@ -271,7 +299,14 @@ export function partnershipModal(p, refresh) {
     const t = e.target;
     const val = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : t.value;
     if (t.dataset.m) (byYear[year] ??= {})[t.dataset.m] = val;
-    else if (t.dataset.i) invoices[t.dataset.i][t.dataset.k] = val;
+    else if (t.dataset.p) {
+      const y = editPayments();
+      y.payments[t.dataset.p][t.dataset.k] = val;
+      // Payments can't add up to more than the total, so the total follows.
+      const sum = y.payments.reduce((n, x) => n + (x.amount ?? 0), 0);
+      if (sum > (y.commission ?? 0)) form.querySelector('[data-m="commission"]').value = y.commission = sum;
+    } else if (t.dataset.i) invoices[t.dataset.i][t.dataset.k] = val;
+    if (t.dataset.m || t.dataset.p) drawOpen();
     if (t.type === 'date') t.classList.toggle('is-paid', !!val);
   });
   form.addEventListener('click', async (e) => {
@@ -287,6 +322,15 @@ export function partnershipModal(p, refresh) {
     } else if (d.copy) {
       await copyText(d.copy);
       toast('Code copied');
+    } else if ('addPayment' in d) {
+      // Starts with what's still missing to the total.
+      const y = editPayments();
+      const rest = (y.commission ?? 0) - y.payments.reduce((n, x) => n + (x.amount ?? 0), 0);
+      y.payments.push({ amount: rest > 0 ? rest : null, paid: null, note: null });
+      drawYear();
+    } else if (d.delPayment) {
+      editPayments().payments.splice(Number(d.delPayment), 1);
+      drawYear();
     } else if ('addInvoice' in d) {
       // The next month after the last one, for the same amount.
       const last = invoices.at(-1);
