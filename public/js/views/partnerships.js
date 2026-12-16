@@ -1,7 +1,7 @@
 // Partnerships: companies we exchange discount codes, commission and ads with – one record per
 // company with the deal, the money per year, ad invoices and the offer for our own staff.
 import { emptyBox, kpi, pageHeader } from '../components.js';
-import { invoicesOf, parsePartnershipBook, percentText, PSHIP_CATEGORIES, PSHIP_STATUSES, PSHIP_STEPS, pshipCategoryLabel, pshipStatusLabel, pshipTotals } from '../partnerships.js';
+import { invoicesOf, parsePartnershipBook, percentText, PSHIP_CATEGORIES, PSHIP_STATUSES, PSHIP_STEPS, pshipAllPaid, pshipCategoryLabel, pshipPaid, pshipStatusLabel, pshipTotals } from '../partnerships.js';
 import { today } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
 import { copyText, esc, formData, money, monthLabel, openModal, options, shortDate, toast } from '../util.js';
@@ -14,7 +14,16 @@ const badge = (s) => `<span class="cphase ps-${s}">${esc(pshipStatusLabel(s))}</
 // Only real links become links: "fáum síðu" in the landing page field stays text.
 const href = (s) => (/^https?:\/\//i.test(s ?? '') ? s : /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s ?? '') ? `https://${s}` : null);
 const host = (s) => s.replace(/^https?:\/\/(www\.)?/i, '').replace(/[/?].*$/, '');
-const site = (p) => (href(p.website) ? `<a class="soc" href="${esc(href(p.website))}" target="_blank" rel="noreferrer">${esc(host(p.website))}</a>` : '');
+const site = (p) => (href(p.website) ? `<a class="ps-site" href="${esc(href(p.website))}" target="_blank" rel="noreferrer">${esc(host(p.website))} ↗</a>` : '');
+// Amount of the year; green with the date once it's paid, else a one-click "Mark paid".
+function paidCell(p, year, kind) {
+  const s = pshipPaid(p, year, kind);
+  if (!s.amount) return '–';
+  if (s.date) return `<b class="ps-paid">${isk(s.amount)}</b><div class="ps-paid small">✓ Paid ${esc(shortDate(s.date))}</div>`;
+  if (s.part) return `${isk(s.amount)}<div class="muted small">${s.part}</div>`;
+  return `${isk(s.amount)}${isAdmin() ? `<div><button type="button" class="link-btn" data-paid="${p.id}" data-kind="${kind}">Mark paid</button></div>` : ''}`;
+}
+const paidLine = (paid, amount) => (amount ? `<span class="ps-paid">${isk(paid)} paid</span>${amount > paid ? ` · ${isk(amount - paid)} open` : ''}` : '–');
 const steps = (p, year) =>
   PSHIP_STEPS.filter((s) => p.years?.[year]?.[s.value])
     .map((s) => `<span class="flag on">✓ ${s.label}</span>`)
@@ -51,9 +60,9 @@ export function render(page, ctx) {
     }
     <div class="kpis">
       ${kpi('Active partnerships', totals.active, `${count('talks')} in talks · ${count('contacted')} requests sent`)}
-      ${kpi(`Commission · ${v.year}`, isk(totals.commission), 'for used codes, incl. not yet invoiced')}
-      ${kpi(`Ads · ${v.year}`, isk(totals.ad), 'sold to partners')}
-      ${kpi(`Together · ${v.year}`, isk(totals.commission + totals.ad), 'commission + ads')}
+      ${kpi(`Commission · ${v.year}`, isk(totals.commission), paidLine(totals.commissionPaid, totals.commission))}
+      ${kpi(`Ads · ${v.year}`, isk(totals.ad), paidLine(totals.adPaid, totals.ad))}
+      ${kpi(`Together · ${v.year}`, isk(totals.commission + totals.ad), paidLine(totals.commissionPaid + totals.adPaid, totals.commission + totals.ad))}
     </div>
     <div class="toolbar">
       <input class="input grow" type="search" placeholder="Search company, e-mail, code, comment…" value="${esc(v.q)}" data-q />
@@ -70,30 +79,32 @@ export function render(page, ctx) {
           ? emptyBox('Nothing matches these filters')
           : `<section class="card collab-card">
         <div class="table-wrap"><table class="collab-table">
-          <thead><tr><th>Company</th><th class="r">Our commission</th><th class="r">Guest discount</th><th>Code</th><th>Status</th><th class="r">Commission ${v.year}</th><th class="r">Ads ${v.year}</th><th class="opt">Done in ${v.year}</th></tr></thead>
+          <thead><tr><th>Company</th><th>Website</th><th class="r" title="Commission to us">To us</th><th class="r" title="Discount for our guests">Guests</th><th>Code</th><th>Status</th><th class="r">Commission ${v.year}</th><th class="r">Ads ${v.year}</th><th class="opt">Done in ${v.year}</th></tr></thead>
           <tbody>${list
             .map(
-              (p) => `<tr class="clickable" data-open="${p.id}">
-                <td><b>${esc(p.name)}</b><div class="muted small">${esc(pshipCategoryLabel(p.category) ?? '')}</div><div class="socs">${site(p)}</div></td>
+              (p) => `<tr class="clickable ${pshipAllPaid(p, v.year) ? 'row-paid' : ''}" data-open="${p.id}">
+                <td><b>${esc(p.name)}</b><div class="muted small">${esc(pshipCategoryLabel(p.category) ?? '')}</div></td>
+                <td>${site(p) || '–'}</td>
                 <td class="r num">${esc(percentText(p.commission))}</td>
                 <td class="r num">${esc(percentText(p.discount))}</td>
                 <td>${p.code ? `<span class="mono">${esc(p.code)}</span>` : '–'}${p.code_status ? `<div class="muted small">${esc(p.code_status)}</div>` : ''}</td>
                 <td>${badge(p.status)}</td>
-                <td class="r num nowrap">${isk(p.years?.[v.year]?.commission)}</td>
-                <td class="r num nowrap">${isk(p.years?.[v.year]?.ad)}</td>
+                <td class="r num nowrap">${paidCell(p, v.year, 'commission')}</td>
+                <td class="r num nowrap">${paidCell(p, v.year, 'ad')}</td>
                 <td class="opt"><div class="flags">${steps(p, v.year)}</div></td>
               </tr>`
             )
             .join('')}</tbody>
-          <tfoot><tr><td><b>${lt.count} shown</b></td><td></td><td></td><td></td><td></td><td class="r num nowrap"><b>${isk(lt.commission)}</b></td><td class="r num nowrap"><b>${isk(lt.ad)}</b></td><td class="opt"></td></tr></tfoot>
+          <tfoot><tr><td><b>${lt.count} shown</b></td><td></td><td></td><td></td><td></td><td></td><td class="r num nowrap"><b>${isk(lt.commission)}</b></td><td class="r num nowrap"><b>${isk(lt.ad)}</b></td><td class="opt"></td></tr></tfoot>
         </table></div>
         <ul class="collab-cards">${list
           .map((p) => {
             const y = p.years?.[v.year] ?? {};
-            return `<li data-open="${p.id}">
+            return `<li class="${pshipAllPaid(p, v.year) ? 'row-paid' : ''}" data-open="${p.id}">
               <div class="cc-top"><b>${esc(p.name)}</b>${badge(p.status)}</div>
               <div class="muted small">${[pshipCategoryLabel(p.category), p.commission ? `${percentText(p.commission)} to us` : null, p.discount ? `${percentText(p.discount)} for guests` : null, p.code].filter(Boolean).map(esc).join(' · ')}</div>
-              ${y.commission || y.ad ? `<div class="cc-money num">${y.commission ? `<span>Commission ${isk(y.commission)}</span>` : ''}${y.ad ? `<span>Ads ${isk(y.ad)}</span>` : ''}</div>` : ''}
+              ${site(p) ? `<div>${site(p)}</div>` : ''}
+              ${y.commission || y.ad ? `<div class="cc-money num">${y.commission ? `<div>Commission ${paidCell(p, v.year, 'commission')}</div>` : ''}${y.ad ? `<div>Ads ${paidCell(p, v.year, 'ad')}</div>` : ''}</div>` : ''}
               <div class="flags">${steps(p, v.year)}</div>
             </li>`;
           })
@@ -119,12 +130,24 @@ export function render(page, ctx) {
       rerender();
     })
   );
-  page.onclick = (e) => {
+  page.onclick = async (e) => {
     if (e.target.closest('a')) return; // website links open normally
-    const b = e.target.closest('[data-status], [data-status-jump], [data-new], [data-open], [data-import]');
+    const b = e.target.closest('[data-paid], [data-status], [data-status-jump], [data-new], [data-open], [data-import]');
     if (!b) return;
     const d = b.dataset;
-    if (d.status !== undefined || d.statusJump) {
+    if (d.paid) {
+      const p = all.find((x) => x.id === d.paid);
+      const years = { ...p.years, [v.year]: { ...p.years[v.year], [`${d.kind}_paid`]: today() } };
+      b.disabled = true;
+      try {
+        await api('/api/partnerships', { method: 'POST', body: { id: p.id, years } });
+        toast(`${p.name}: paid today – change the date in the company`);
+        ctx.refresh();
+      } catch (err) {
+        b.disabled = false;
+        toast(err.message, 'error');
+      }
+    } else if (d.status !== undefined || d.statusJump) {
       v.status = d.statusJump ?? d.status;
       v.q = '';
       rerender();
@@ -165,7 +188,7 @@ export function partnershipModal(p, refresh) {
         <label class="field"><span>Type</span><select class="input" name="category">${options(PSHIP_CATEGORIES, p.category, { empty: '–' })}</select></label>
         ${input('offer', 'What they do', 'placeholder="e.g. whale watching"')}
         ${input('email', 'E-mail', 'placeholder="one or more"')}
-        ${input('website', 'Website')}
+        ${input('website', 'Website', 'placeholder="e.g. krauma.is"')}
         ${input('landing_page', 'Our landing page', 'placeholder="page they made for our guests"')}
       </div>
 
@@ -212,10 +235,14 @@ export function partnershipModal(p, refresh) {
   // The year and invoice inputs have no name, so they stay out of formData and are kept here.
   const drawYear = () => {
     const y = byYear[year] ?? {};
+    const monthly = invoices.some((i) => i.month?.startsWith(year));
+    const paidOn = (kind) => `<label class="field"><span>Paid on</span><input class="input ${y[`${kind}_paid`] ? 'is-paid' : ''}" type="date" data-m="${kind}_paid" value="${esc(y[`${kind}_paid`] ?? '')}" /></label>`;
     $('[data-years]').innerHTML = years.map((x) => `<button type="button" data-y="${x}" aria-pressed="${x === year}">${x}</button>`).join('');
     $('[data-year]').innerHTML = `<div class="form-grid" style="margin-top:8px">
         <label class="field"><span>Commission ${year} (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="commission" value="${y.commission ?? ''}" /></label>
+        ${paidOn('commission')}
         <label class="field"><span>Ads ${year} (ISK)</span><input class="input num" type="number" min="0" step="1" data-m="ad" value="${y.ad ?? ''}" /></label>
+        ${monthly ? '<div class="field"><span>Paid on</span><small>Set for each invoice below</small></div>' : paidOn('ad')}
       </div>
       <div class="ps-steps">${PSHIP_STEPS.map((s) => `<label class="check"><input type="checkbox" data-m="${s.value}" ${y[s.value] ? 'checked' : ''} /> ${s.label}</label>`).join('')}</div>`;
   };
@@ -228,6 +255,7 @@ export function partnershipModal(p, refresh) {
                 <input class="input sm-input" type="month" data-i="${n}" data-k="month" value="${esc(i.month)}" aria-label="Month" required />
                 <input class="input sm-input num" type="number" min="0" step="1" data-i="${n}" data-k="amount" value="${esc(i.amount ?? '')}" placeholder="ISK" aria-label="Amount in ISK" />
                 <label class="check"><input type="checkbox" data-i="${n}" data-k="sent" ${i.sent ? 'checked' : ''} /> Sent</label>
+                <label class="check">Paid <input class="input sm-input ${i.paid ? 'is-paid' : ''}" type="date" data-i="${n}" data-k="paid" value="${esc(i.paid ?? '')}" /></label>
                 ${admin ? `<button type="button" class="link-btn muted" data-del-invoice="${n}" aria-label="Remove invoice">×</button>` : ''}
                 ${i.note ? `<span class="muted small">${esc(i.note)}</span>` : ''}
               </li>`
@@ -244,6 +272,7 @@ export function partnershipModal(p, refresh) {
     const val = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : t.value;
     if (t.dataset.m) (byYear[year] ??= {})[t.dataset.m] = val;
     else if (t.dataset.i) invoices[t.dataset.i][t.dataset.k] = val;
+    if (t.type === 'date') t.classList.toggle('is-paid', !!val);
   });
   form.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
@@ -264,9 +293,11 @@ export function partnershipModal(p, refresh) {
       const [y, mo] = (last?.month || '').split('-').map(Number);
       invoices.push({ month: last?.month ? (mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`) : month, amount: last?.amount ?? null, sent: false });
       drawInvoices();
+      drawYear();
     } else if (d.delInvoice) {
       invoices = invoices.filter((_, n) => n !== Number(d.delInvoice));
       drawInvoices();
+      drawYear();
     } else if ('remove' in d) {
       if (!confirm(`Delete ${p.name}?`)) return;
       try {

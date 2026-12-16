@@ -946,6 +946,11 @@ button.row:hover { background: var(--surface-2); }
 .cphase.ps-contacted { background: color-mix(in srgb, var(--mkt) 14%, transparent); color: var(--mkt); }
 .cphase.ps-ending { background: var(--warn-soft); color: var(--warn); }
 .cphase.ps-declined { color: var(--text-3); text-decoration: line-through; }
+.ps-site { color: var(--car); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ps-site:hover { text-decoration: underline; }
+.ps-paid { color: var(--good); font-weight: 700; }
+.input.is-paid { border-color: var(--good); background: var(--good-soft); color: var(--good); font-weight: 600; }
+.collab-table tr.row-paid td, .collab-cards li.row-paid { background: var(--good-soft); }
 .ps-steps { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; }
 .ps-invoices { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .ps-invoices li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

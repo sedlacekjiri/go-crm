@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { invoicesOf, parsePartnershipBook, percentText, pshipTotals } from '../public/js/partnerships.js';
+import { invoicesOf, parsePartnershipBook, percentText, pshipAllPaid, pshipPaid, pshipTotals } from '../public/js/partnerships.js';
 
 // Made-up companies in the layout of the "PARTNERSHIPS - FYRIRTÆKI" workbook.
 const HEAD = ['FYRIRTÆKI', 'EMAIL', 'HVAÐ?', 'Web', '% COM', '% AFSL', 'UPPHÆÐ', 'SÍÐASTA ÚTBORGUN', 'STAÐA KÓÐA', 'COMMENT', 'ÁMMIN.PÓST', 'AD MONEYS'];
@@ -71,7 +71,7 @@ describe('partnerships workbook', () => {
 
   it('keeps money per year without counting a copied payout twice', () => {
     assert.deepEqual(by['Test Böð'].years, { 2026: { commission: 1000, reminder: true }, 2027: { ad: 700 } });
-    assert.deepEqual(pshipTotals(items, '2026'), { count: 8, active: 2, commission: 1000, ad: 500 });
+    assert.deepEqual(pshipTotals(items, '2026'), { count: 8, active: 2, commission: 1000, commissionPaid: 0, ad: 500, adPaid: 0 });
   });
 
   it('reads billing details and monthly ad invoices', () => {
@@ -83,6 +83,17 @@ describe('partnerships workbook', () => {
       { month: '2026-12', amount: 16129, note: '', sent: false },
     ]);
     assert.equal(invoicesOf(items, '2026-12').length, 1);
+  });
+
+  it('knows what is paid: commission by date, ads invoice by invoice', () => {
+    const p = { years: { 2026: { commission: 100, commission_paid: '2026-04-28', ad: 50 } }, invoices: [{ month: '2026-05', amount: 20, paid: '2026-06-01' }, { month: '2026-06', amount: 30 }] };
+    assert.equal(pshipPaid(p, '2026', 'commission').date, '2026-04-28');
+    assert.deepEqual(pshipPaid(p, '2026', 'ad'), { amount: 50, paid: 20, date: null, part: '1/2 paid' });
+    assert.equal(pshipAllPaid(p, '2026'), false);
+    p.invoices[1].paid = '2026-07-02';
+    assert.equal(pshipPaid(p, '2026', 'ad').date, '2026-07-02');
+    assert.equal(pshipAllPaid(p, '2026'), true);
+    assert.equal(pshipAllPaid(p, '2027'), false);
   });
 
   it('shows percentages', () => {

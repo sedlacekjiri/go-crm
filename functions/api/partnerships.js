@@ -1,13 +1,13 @@
 // /api/partnerships (Marketing edit access) — companies we exchange codes, commission and ads with
 // (replaces the "PARTNERSHIPS - FYRIRTÆKI" workbook).
 //   POST   { id?, name, status, category, …, years, invoices }   create / update (only fields sent)
-//            years:    { "2026": { commission, ad (ISK), reminder, confirmation, sign, tv, brochure } }
-//            invoices: [{ month: "2026-12", amount, note, sent }]   ad invoices
+//            years:    { "2026": { commission, ad (ISK), commission_paid, ad_paid (dates), reminder, confirmation, sign, tv, brochure } }
+//            invoices: [{ month: "2026-12", amount, note, sent, paid (date) }]   ad invoices
 //   POST   { import: [rows] }   from the workbook (parsePartnershipBook in public/js/partnerships.js);
 //          adds new companies and fills empty fields, never overwrites what's in the CRM
 //   DELETE ?id=…
 
-import { authorize, bad, int, json, now, oneOf, parseJson, readJson, str, uuid } from '../_lib/db.js';
+import { authorize, bad, int, isDate, json, now, oneOf, parseJson, readJson, str, uuid } from '../_lib/db.js';
 
 const STATUSES = ['active', 'talks', 'contacted', 'idea', 'ending', 'staff', 'declined'];
 const CATEGORIES = ['baths', 'boats', 'adventure', 'tours', 'shows', 'food', 'other'];
@@ -20,6 +20,7 @@ function cleanYears(v) {
     if (!/^20\d{2}$/.test(year) || !y || typeof y !== 'object') continue;
     const row = {};
     for (const k of ['commission', 'ad']) if (int(y[k], 0, MAX_ISK)) row[k] = int(y[k], 0, MAX_ISK);
+    for (const k of ['commission_paid', 'ad_paid']) if (isDate(y[k])) row[k] = y[k];
     for (const k of STEPS) if (y[k]) row[k] = true;
     if (Object.keys(row).length) out[year] = row;
   }
@@ -30,7 +31,7 @@ function cleanInvoices(v) {
   const list = (Array.isArray(v) ? v : [])
     .filter((i) => /^20\d{2}-(0[1-9]|1[0-2])$/.test(i?.month))
     .slice(0, 200)
-    .map((i) => ({ month: i.month, amount: int(i.amount, 0, MAX_ISK), note: str(i.note, 300), sent: !!i.sent }))
+    .map((i) => ({ month: i.month, amount: int(i.amount, 0, MAX_ISK), note: str(i.note, 300), sent: !!i.sent || isDate(i.paid), paid: isDate(i.paid) ? i.paid : null }))
     .sort((a, b) => a.month.localeCompare(b.month));
   return list.length ? JSON.stringify(list) : null;
 }

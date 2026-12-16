@@ -43,9 +43,34 @@ export function percentText(v) {
   return /^\d+(?:[.,]\d+)?$/.test(s) ? `${s}%` : s;
 }
 
+// Has the year's commission / ads been paid? Ads with monthly invoices are paid invoice by invoice.
+// → { amount, paid (ISK), date (once all of it is paid), part ("2/5 paid" while only some is) }
+export function pshipPaid(p, year, kind) {
+  const y = p.years?.[year] ?? {};
+  const amount = y[kind] ?? 0;
+  const invoices = kind === 'ad' ? (p.invoices ?? []).filter((i) => i.month.startsWith(year)) : [];
+  if (!invoices.length) return { amount, paid: y[`${kind}_paid`] ? amount : 0, date: y[`${kind}_paid`] ?? null, part: null };
+  const paid = invoices.filter((i) => i.paid);
+  if (paid.length === invoices.length) return { amount, paid: amount, date: paid.map((i) => i.paid).sort().at(-1), part: null };
+  return { amount, paid: Math.min(amount, paid.reduce((n, i) => n + (i.amount ?? 0), 0)), date: null, part: `${paid.length}/${invoices.length} paid` };
+}
+
+// Everything they owe us for the year is paid (false when there's nothing to pay).
+export function pshipAllPaid(p, year) {
+  const due = ['commission', 'ad'].map((kind) => pshipPaid(p, year, kind)).filter((x) => x.amount);
+  return due.length > 0 && due.every((x) => x.date);
+}
+
 export function pshipTotals(list, year) {
-  const sum = (key) => list.reduce((n, p) => n + (p.years?.[year]?.[key] ?? 0), 0);
-  return { count: list.length, active: list.filter((p) => p.status === 'active').length, commission: sum('commission'), ad: sum('ad') };
+  const sum = (kind, key) => list.reduce((n, p) => n + pshipPaid(p, year, kind)[key], 0);
+  return {
+    count: list.length,
+    active: list.filter((p) => p.status === 'active').length,
+    commission: sum('commission', 'amount'),
+    commissionPaid: sum('commission', 'paid'),
+    ad: sum('ad', 'amount'),
+    adPaid: sum('ad', 'paid'),
+  };
 }
 
 // Ad invoices of one month ("2026-12"): [{ partnership, invoice }].
