@@ -7,6 +7,7 @@ import { COLLAB_PHASE_LABELS, COLLAB_STATUSES, collabPhase, collabTotals, decode
 const PAPA = 'https://cdn.jsdelivr.net/npm/papaparse@5.4.1/+esm';
 const XLSX = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
 import { api, isAdmin, state } from '../store.js';
+import { sectionCard, sectionMenu, sectionModal } from '../sections.js';
 import { esc, formData, money, num, openModal, options, shortDate, toast } from '../util.js';
 
 const v = { phase: '', q: '', brand: '', handler: '', year: '' };
@@ -166,69 +167,92 @@ function collabModal(c, refresh) {
   const t = today();
   let status = c.status ?? 'request';
   const handlers = [...new Set((state.collaborators ?? []).map((x) => x.handled_by).filter(Boolean))];
+  const input = (name, label, attrs = '') => `<label class="field"><span>${label}</span><input class="input" name="${name}" value="${esc(c[name] ?? '')}" ${attrs} /></label>`;
+  const tick = (name, label) => `<label class="sheet-step"><input type="checkbox" name="${name}" ${c[name] ? 'checked' : ''} /> ${label}</label>`;
+  const links = [
+    ...parseSocials(c.socials).map((s) => `<a class="btn secondary sm" href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.label)} ↗</a>`),
+    /@/.test(c.email ?? '') && `<a class="btn secondary sm" href="mailto:${esc(c.email)}">Write e-mail</a>`,
+  ].filter(Boolean);
   const m = openModal(
     c.id ? c.name : 'New collaborator',
     `<form>
-      ${c.id ? `<div class="line" style="margin:-6px 0 4px">${phaseBadge(collabPhase(c, t))}<span class="muted small">updated ${esc(shortDate(c.updated_at?.slice(0, 10)))}</span></div>` : ''}
-      <div class="field"><span>Status</span><div class="chips wrap-chips" data-status>${COLLAB_STATUSES.map(
-        (s) => `<button type="button" data-v="${s.value}" title="${esc(s.hint)}" aria-pressed="${status === s.value}">${s.label}</button>`
-      ).join('')}</div></div>
-
-      <h3 class="sec">Creator</h3>
-      <div class="form-grid">
-        <label class="field"><span>Name *</span><input class="input" name="name" required value="${esc(c.name ?? '')}" /></label>
-        <label class="field"><span>E-mail</span><input class="input" name="email" value="${esc(c.email ?? '')}" placeholder="one or more" /></label>
-        <label class="field full"><span>Social media</span><textarea class="input" name="socials" rows="2" placeholder="Instagram / TikTok / YouTube links or @handles – one per line">${esc(c.socials ?? '')}</textarea></label>
-        <label class="field"><span>Followers</span><input class="input num" type="number" min="0" name="followers" value="${esc(c.followers ?? '')}" placeholder="e.g. 12200" /></label>
-      </div>
-
-      <h3 class="sec">What they’ll create</h3>
-      <label class="field"><textarea class="input" name="content" rows="4" placeholder="e.g. 2 reels, 1 TikTok, 20 edited photos, stories during the trip…">${esc(c.content ?? '')}</textarea></label>
-
-      <h3 class="sec">Booking</h3>
-      <div class="form-grid">
-        <label class="field"><span>Brand</span><select class="input" name="brand">${options(
-          [
-            { value: 'camper', label: 'Go Campers' },
-            { value: 'car', label: 'Go Car Rentals' },
-          ],
-          c.brand,
-          { empty: '–' }
-        )}</select></label>
-        <label class="field"><span>Vehicle</span><input class="input" name="vehicle" value="${esc(c.vehicle ?? '')}" placeholder="e.g. Go Lite Auto" /></label>
-        <label class="field"><span>Pick-up</span><input class="input" type="date" name="pickup_date" value="${esc(c.pickup_date ?? '')}" /></label>
-        <label class="field"><span>Drop-off</span><input class="input" type="date" name="dropoff_date" value="${esc(c.dropoff_date ?? '')}" /></label>
-        <label class="field"><span>Booking number</span><input class="input mono" name="booking_ref" value="${esc(c.booking_ref ?? '')}" /></label>
-        <label class="field"><span>Handled by</span><input class="input" name="handled_by" list="collabHandlers" value="${esc(c.handled_by ?? '')}" placeholder="who deals with them" />
-          <datalist id="collabHandlers">${handlers.map((h) => `<option value="${esc(h)}"></option>`).join('')}</datalist></label>
-        <label class="field full"><span>Deal / terms</span><input class="input" name="terms" value="${esc(c.terms ?? '')}" placeholder="e.g. 35% discount + 150 € extras" /></label>
-      </div>
-
-      <h3 class="sec">Money</h3>
-      <div class="form-grid">
-        <label class="field"><span>Price (EUR)</span><input class="input num" type="number" step="0.01" min="0" name="price_eur" value="${esc(c.price_eur ?? '')}" /><small>What the booking costs them</small></label>
-        <label class="field"><span>Refund (EUR)</span><input class="input num" type="number" step="0.01" min="0" name="refund_eur" value="${esc(c.refund_eur ?? '')}" /><small>Paid back once the content is delivered</small></label>
-      </div>
-
-      <h3 class="sec">Content & files</h3>
-      <label class="check"><input type="checkbox" name="moodboard" ${c.moodboard ? 'checked' : ''} /> Moodboard received</label>
-      <label class="check"><input type="checkbox" name="content_delivered" ${c.content_delivered ? 'checked' : ''} /> Content delivered</label>
-      <label class="check"><input type="checkbox" name="in_onedrive" ${c.in_onedrive ? 'checked' : ''} /> Saved to OneDrive</label>
-      <label class="field"><span>Link to content / folder</span><input class="input" name="content_link" value="${esc(c.content_link ?? '')}" placeholder="OneDrive, Google Drive, WeTransfer…" /></label>
-      ${c.content_link ? `<a class="link-btn" href="${esc(c.content_link)}" target="_blank" rel="noreferrer">Open content ↗</a>` : ''}
-
-      <label class="field"><span>Comment</span><textarea class="input" name="comment" rows="2">${esc(c.comment ?? '')}</textarea></label>
-      ${admin ? `<button class="btn block" type="submit">${c.id ? 'Save' : 'Add collaborator'}</button>` : ''}
-      ${admin && c.id ? '<button class="btn danger block" type="button" data-remove>Delete</button>' : ''}
+      ${sectionMenu([['creator', 'Creator'], ['booking', 'Booking'], ['money', 'Money'], ['content', 'Content'], ['comment', 'Comment']])}
+      ${sectionCard(
+        'creator',
+        'Creator',
+        'Who they are and where you are with them',
+        `${links.length ? `<div class="sheet-links">${links.join('')}</div>` : ''}
+        <div class="field"><span>Status</span><div class="chips wrap-chips" data-status>${COLLAB_STATUSES.map(
+          (s) => `<button type="button" data-v="${s.value}" title="${esc(s.hint)}" aria-pressed="${status === s.value}">${s.label}</button>`
+        ).join('')}</div></div>
+        <div class="form-grid">
+          ${input('name', 'Name *', 'required')}
+          ${input('email', 'E-mail', 'placeholder="one or more"')}
+          <label class="field full"><span>Social media</span><textarea class="input" name="socials" rows="2" placeholder="Instagram / TikTok / YouTube links or @handles – one per line">${esc(c.socials ?? '')}</textarea></label>
+          ${input('followers', 'Followers', 'type="number" min="0" placeholder="e.g. 12200"')}
+          <label class="field"><span>Handled by</span><input class="input" name="handled_by" list="collabHandlers" value="${esc(c.handled_by ?? '')}" placeholder="who deals with them" />
+            <datalist id="collabHandlers">${handlers.map((h) => `<option value="${esc(h)}"></option>`).join('')}</datalist></label>
+        </div>`
+      )}
+      ${sectionCard(
+        'booking',
+        'Booking',
+        'What they drive and when',
+        `<div class="form-grid">
+          <label class="field"><span>Brand</span><select class="input" name="brand">${options(
+            [
+              { value: 'camper', label: 'Go Campers' },
+              { value: 'car', label: 'Go Car Rentals' },
+            ],
+            c.brand,
+            { empty: '–' }
+          )}</select></label>
+          ${input('vehicle', 'Vehicle', 'placeholder="e.g. Go Lite Auto"')}
+          ${input('pickup_date', 'Pick-up', 'type="date"')}
+          ${input('dropoff_date', 'Drop-off', 'type="date"')}
+          ${input('booking_ref', 'Booking number')}
+        </div>`
+      )}
+      ${sectionCard(
+        'money',
+        'Money',
+        'The deal and what we pay back',
+        `<label class="field"><span>Deal / terms</span><input class="input" name="terms" value="${esc(c.terms ?? '')}" placeholder="e.g. 35% discount + 150 € extras" /></label>
+        <div class="form-grid">
+          <label class="field"><span>Price (EUR)</span><input class="input num" type="number" step="0.01" min="0" name="price_eur" value="${esc(c.price_eur ?? '')}" /><small>What the booking costs them</small></label>
+          <label class="field"><span>Refund (EUR)</span><input class="input num" type="number" step="0.01" min="0" name="refund_eur" value="${esc(c.refund_eur ?? '')}" /><small>Paid back once the content is delivered</small></label>
+        </div>`
+      )}
+      ${sectionCard(
+        'content',
+        'Content',
+        'What they’ll create and what has arrived',
+        `<label class="field"><span>What they’ll create</span><textarea class="input" name="content" rows="4" placeholder="e.g. 2 reels, 1 TikTok, 20 edited photos, stories during the trip…">${esc(c.content ?? '')}</textarea></label>
+        <div class="sheet-steps">${tick('moodboard', 'Moodboard received')}${tick('content_delivered', 'Content delivered')}${tick('in_onedrive', 'Saved to OneDrive')}</div>
+        ${input('content_link', 'Link to content / folder', 'placeholder="OneDrive, Google Drive, WeTransfer…"')}
+        ${c.content_link ? `<div class="sheet-links"><a class="btn secondary sm" href="${esc(c.content_link)}" target="_blank" rel="noreferrer">Open content ↗</a></div>` : ''}`
+      )}
+      ${sectionCard('comment', 'Comment', 'Anything else worth knowing', `<textarea class="input" name="comment" rows="4" aria-label="Comment">${esc(c.comment ?? '')}</textarea>`)}
+      ${
+        admin
+          ? `<footer class="sheet-foot">${c.id ? `<button class="btn danger" type="button" data-remove>Delete</button><span class="muted small">updated ${esc(shortDate(c.updated_at?.slice(0, 10)))}</span>` : ''}
+            <button class="btn" type="submit">${c.id ? 'Save' : 'Add collaborator'}</button></footer>`
+          : ''
+      }
     </form>`
   );
+  const pill = sectionModal(m);
+  const drawPill = () => (pill.innerHTML = c.id ? phaseBadge(collabPhase({ ...c, ...formData(form), status }, t)) : '');
   const form = m.el.querySelector('form');
+  drawPill();
+  form.addEventListener('change', drawPill);
   m.el.querySelector('[data-status]').addEventListener('click', (e) => {
     const b = e.target.closest('[data-v]');
     if (!b) return;
     status = b.dataset.v;
     m.el.querySelectorAll('[data-status] button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     if (status === 'delivered' || status === 'done') form.content_delivered.checked = true;
+    drawPill();
   });
   // Ticking "content delivered" on an agreed deal moves it on to "Content delivered".
   form.content_delivered.addEventListener('change', () => {

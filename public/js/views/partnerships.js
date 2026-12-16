@@ -4,6 +4,7 @@ import { emptyBox, kpi, pageHeader } from '../components.js';
 import { commissionPayments, invoicesOf, parsePartnershipBook, payRest, percentText, PSHIP_CATEGORIES, PSHIP_STATUSES, PSHIP_STEPS, pshipAllPaid, pshipCategoryLabel, pshipPaid, pshipStatusLabel, pshipTotals } from '../partnerships.js';
 import { today } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
+import { sectionCard, sectionMenu, sectionModal } from '../sections.js';
 import { copyText, esc, formData, money, monthLabel, openModal, options, shortDate, toast } from '../util.js';
 
 const XLSX = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
@@ -177,19 +178,16 @@ export function partnershipModal(p, refresh) {
     /@/.test(p.email ?? '') && `<a class="btn secondary sm" href="mailto:${esc(p.email)}">Write e-mail</a>`,
     p.code && `<button type="button" class="btn secondary sm" data-copy="${esc(p.code)}">Copy code</button>`,
   ].filter(Boolean);
-  // One card per topic; the menu on top jumps to them and shows which one you're looking at.
-  const card = (id, title, hint, body, controls = '') => `<section class="ps-card" id="ps-${id}">
-      <header><div><h3>${title}</h3><p>${hint}</p></div>${controls}</header>${body}</section>`;
   const menu = [['company', 'Company'], ['deal', 'Deal & code'], ['money', 'Money'], ['done', 'Done'], ['billing', 'Billing'], ['staff', 'Staff offer'], ['comment', 'Comment']];
   const m = openModal(
     p.id ? p.name : 'New partnership',
     `<form>
-      <nav class="ps-menu" aria-label="Sections">${menu.map(([id, label]) => `<button type="button" data-go="${id}">${label}</button>`).join('')}</nav>
-      ${card(
+      ${sectionMenu(menu)}
+      ${sectionCard(
         'company',
         'Company',
         'Who they are and how to reach them',
-        `${links.length ? `<div class="ps-links">${links.join('')}</div>` : ''}
+        `${links.length ? `<div class="sheet-links">${links.join('')}</div>` : ''}
         <div class="field"><span>Status</span><div class="chips wrap-chips" data-status>${PSHIP_STATUSES.map(
           (s) => `<button type="button" data-v="${s.value}" title="${esc(s.hint)}" aria-pressed="${status === s.value}">${s.label}</button>`
         ).join('')}</div></div>
@@ -202,7 +200,7 @@ export function partnershipModal(p, refresh) {
           ${input('landing_page', 'Our landing page', 'placeholder="page they made for our guests"')}
         </div>`
       )}
-      ${card(
+      ${sectionCard(
         'deal',
         'Deal & code',
         'What we get and what our guests get',
@@ -213,9 +211,9 @@ export function partnershipModal(p, refresh) {
           ${input('code_status', 'Code status', 'placeholder="e.g. active until April"')}
         </div>`
       )}
-      ${card('money', 'Money', 'Commission and ads, year by year', '<div class="ps-money" data-year></div>', '<div class="chips" data-years></div>')}
-      ${card('done', 'Done in <span data-done-year></span>', 'Tick what’s finished for the year', '<div class="ps-steps" data-steps></div>')}
-      ${card(
+      ${sectionCard('money', 'Money', 'Commission and ads, year by year', '<div class="ps-money" data-year></div>', '<div class="chips" data-years></div>')}
+      ${sectionCard('done', 'Done in <span data-done-year></span>', 'Tick what’s finished for the year', '<div class="sheet-steps" data-steps></div>')}
+      ${sectionCard(
         'billing',
         'Billing details',
         'Where the invoices go',
@@ -226,7 +224,7 @@ export function partnershipModal(p, refresh) {
           ${area('payment_note', 'Notes about payments', 2)}
         </div>`
       )}
-      ${card(
+      ${sectionCard(
         'staff',
         'Offer for our staff',
         'The perk our own people get',
@@ -237,19 +235,16 @@ export function partnershipModal(p, refresh) {
           ${area('staff_info', 'How it works', 3)}
         </div>`
       )}
-      ${card('comment', 'Comment', 'Anything else worth knowing', `<textarea class="input" name="comment" rows="4" aria-label="Comment">${esc(p.comment ?? '')}</textarea>`)}
+      ${sectionCard('comment', 'Comment', 'Anything else worth knowing', `<textarea class="input" name="comment" rows="4" aria-label="Comment">${esc(p.comment ?? '')}</textarea>`)}
       ${
         admin
-          ? `<footer class="ps-foot">${p.id ? `<button class="btn danger" type="button" data-remove>Delete</button><span class="muted small">updated ${esc(shortDate(p.updated_at?.slice(0, 10)))}</span>` : ''}
+          ? `<footer class="sheet-foot">${p.id ? `<button class="btn danger" type="button" data-remove>Delete</button><span class="muted small">updated ${esc(shortDate(p.updated_at?.slice(0, 10)))}</span>` : ''}
             <button class="btn" type="submit">${p.id ? 'Save' : 'Add partnership'}</button></footer>`
           : ''
       }
     </form>`
   );
-  const modal = m.el.querySelector('.modal');
-  modal.classList.add('ps-modal');
-  const pill = document.createElement('span');
-  modal.querySelector('.modal-head h2').after(pill);
+  const pill = sectionModal(m);
   const drawPill = () => (pill.innerHTML = p.id ? badge(status) : '');
   drawPill();
   const form = m.el.querySelector('form');
@@ -267,7 +262,7 @@ export function partnershipModal(p, refresh) {
     const shown = invoices.map((i, n) => ({ ...i, n })).filter(inYear);
     $('[data-years]').innerHTML = years.map((x) => `<button type="button" data-y="${x}" aria-pressed="${x === year}">${x}</button>`).join('');
     $('[data-done-year]').textContent = year;
-    $('[data-steps]').innerHTML = PSHIP_STEPS.map((s) => `<label class="ps-step"><input type="checkbox" data-m="${s.value}" ${y[s.value] ? 'checked' : ''} /> ${s.label}</label>`).join('');
+    $('[data-steps]').innerHTML = PSHIP_STEPS.map((s) => `<label class="sheet-step"><input type="checkbox" data-m="${s.value}" ${y[s.value] ? 'checked' : ''} /> ${s.label}</label>`).join('');
     $('[data-year]').innerHTML = `<div class="ps-box">
         <div class="ps-box-head"><h4>Commission ${year}</h4><span class="small" data-open-sum="commission"></span></div>
         <label class="field"><span>Total (ISK)</span>${numInput('data-m="commission"', y.commission, 'Commission total in ISK')}</label>
@@ -328,25 +323,6 @@ export function partnershipModal(p, refresh) {
   };
   drawYear();
 
-  // The menu follows the scroll: the active section is the last one that reached the top.
-  const cards = [...m.el.querySelectorAll('.ps-card')];
-  const nav = $('.ps-menu');
-  let picked = null; // a clicked section stays marked, even one too close to the end to reach the top
-  const spy = () => {
-    const line = nav.getBoundingClientRect().bottom + 40;
-    const atEnd = modal.scrollTop > 0 && modal.scrollTop + modal.clientHeight >= modal.scrollHeight - 4;
-    const now = picked ?? (atEnd ? cards.at(-1) : (cards.filter((c) => c.getBoundingClientRect().top <= line).at(-1) ?? cards[0]));
-    nav.querySelectorAll('button').forEach((b) => {
-      const on = `ps-${b.dataset.go}` === now.id;
-      if (on && b.getAttribute('aria-current') !== 'true') nav.scrollTo({ left: b.offsetLeft - nav.clientWidth / 2 + b.offsetWidth / 2 });
-      b.setAttribute('aria-current', String(on));
-    });
-    cards.forEach((c) => c.classList.toggle('now', c === now));
-  };
-  modal.addEventListener('scroll', spy, { passive: true });
-  for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) modal.addEventListener(e, () => (picked = null), { passive: true });
-  spy();
-
   form.addEventListener('input', (e) => {
     const t = e.target;
     const val = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : t.value;
@@ -365,11 +341,7 @@ export function partnershipModal(p, refresh) {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
-    if (d.go) {
-      picked = $(`#ps-${d.go}`);
-      picked.scrollIntoView({ behavior: 'smooth' });
-      spy();
-    } else if (d.v) {
+    if (d.v) {
       status = d.v;
       drawPill();
       m.el.querySelectorAll('[data-status] button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

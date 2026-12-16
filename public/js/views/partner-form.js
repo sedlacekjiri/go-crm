@@ -3,6 +3,7 @@
 import { emptyBox, pageHeader } from '../components.js';
 import { AREAS, capacityOf, chainSuggestions, hasStars, INTEREST, OPEN_STAGES, PARTNER_TYPES, shiftDate, today } from '../lib.js';
 import { api, isAdmin, loadData, state } from '../store.js';
+import { sectionMenu, wireSections } from '../sections.js';
 import { esc, formData, options, toast } from '../util.js';
 
 // The pipeline explained the way it happens on the street.
@@ -44,9 +45,10 @@ export function render(page, { params, query }) {
   page.innerHTML = `
     <a class="back" href="${editing ? `#/partner/${p.id}` : `#/partners?type=${p.type}`}">← Back</a>
     ${pageHeader(editing ? `Edit ${p.name}` : 'Add a place', editing ? '' : 'A hotel, guesthouse, hostel, campsite, café… that you want to work with. Only the name is required – the rest can be filled in later.')}
+    ${sectionMenu([['place', 'The place'], !editing && ['person', 'Who you talked to'], ['stage', 'Where you are'], ['partnership', 'Partnership'], ['notes', 'Notes']].filter(Boolean), 'on-page')}
     <form class="stack" id="partnerForm" novalidate>
 
-      <section class="card step">
+      <section class="card step" data-sec="place">
         <div class="step-head"><span class="step-n">1</span><div><h2>The place</h2><p>What is it and where?</p></div></div>
         <label class="field"><span>Name *</span><input class="input input-lg" name="name" required value="${v('name')}" placeholder="e.g. Hotel Borg" ${editing ? '' : 'autofocus'} /></label>
         <div class="field"><span>Type</span><div class="chips wrap-chips" data-type>${PARTNER_TYPES.map(
@@ -79,7 +81,7 @@ export function render(page, { params, query }) {
       ${
         editing
           ? ''
-          : `<section class="card step">
+          : `<section class="card step" data-sec="person">
         <div class="step-head"><span class="step-n">2</span><div><h2>Who did you talk to?</h2><p>Optional – the person you met or should ask for. You can add more people later.</p></div></div>
         <div class="form-grid">
           <label class="field"><span>Name</span><input class="input" name="c_name" placeholder="e.g. Anna Jónsdóttir" /></label>
@@ -90,7 +92,7 @@ export function render(page, { params, query }) {
       </section>`
       }
 
-      <section class="card step">
+      <section class="card step" data-sec="stage">
         <div class="step-head"><span class="step-n">${editing ? 2 : 3}</span><div><h2>Where are you with them?</h2><p>Pick what’s true right now. You’ll move it forward after each visit.</p></div></div>
         <div class="stage-cards" data-stage>${STAGE_CHOICES.map(
           (s) => `<button type="button" class="stage-card" data-v="${s.value}" aria-pressed="${stage === s.value}"><b>${s.label}</b><span>${s.text}</span></button>`
@@ -116,7 +118,7 @@ export function render(page, { params, query }) {
         <label class="field" data-declined-only style="margin-top:14px"><span data-reason-label>Why did they say no?</span><input class="input" name="declined_reason" value="${v('declined_reason')}" placeholder="Already works with another rental, chain policy…" /></label>
       </section>
 
-      <section class="card step" data-partner-only>
+      <section class="card step" data-partner-only data-sec="partnership">
         <div class="step-head"><span class="step-n">${editing ? 3 : 4}</span><div><h2>Partnership</h2><p>How bookings from this ${esc(typeLabel())} are tracked. You can fill this in later.</p></div></div>
         <div class="explain">
           <div><b>Hotel code</b><span>One code for the whole ${esc(typeLabel())} – on the QR stand at reception, on their website or in guest e-mails.</span></div>
@@ -128,7 +130,7 @@ export function render(page, { params, query }) {
         </div>
       </section>
 
-      <section class="card step">
+      <section class="card step" data-sec="notes">
         <div class="step-head"><span class="step-n">✎</span><div><h2>Notes</h2><p>Anything worth remembering – best time to come, who decides, parking…</p></div></div>
         <textarea class="input" name="notes" rows="3">${v('notes')}</textarea>
       </section>
@@ -142,6 +144,7 @@ export function render(page, { params, query }) {
   const form = page.querySelector('#partnerForm');
   const show = (sel, on) => page.querySelectorAll(sel).forEach((el) => el.classList.toggle('hidden', !on));
 
+  let sections = null;
   const sync = () => {
     // Size means rooms, beds or pitches depending on the kind of place; stars only for hotels & guesthouses.
     const cap = capacityOf(type);
@@ -159,6 +162,7 @@ export function render(page, { params, query }) {
     show('[data-partner-only]', stage === 'accepted');
     const hint = page.querySelector('[data-visit-hint]');
     const leavingNew = (!editing || editing.stage === 'new') && stage !== 'new';
+    sections?.(); // the Partnership card comes and goes with the stage
     hint.textContent = leavingNew ? '✓ This counts as a visit today in your Goals.' : '';
   };
 
@@ -178,6 +182,7 @@ export function render(page, { params, query }) {
   group('[data-stars]', (val, wasOn) => (stars = wasOn ? null : Number(val)));
   page.querySelectorAll('[data-follow]').forEach((b) => b.addEventListener('click', () => (form.next_follow_up.value = shiftDate(today(), Number(b.dataset.follow)))));
   sync();
+  sections = wireSections(page);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

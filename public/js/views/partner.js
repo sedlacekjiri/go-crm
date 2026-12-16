@@ -4,7 +4,10 @@ import { ACTIVITY_TYPES, activityTitle, brandLabel, capacityOf, capacityText, co
 import { api, currency, isAdmin, loadSales, state } from '../store.js';
 import { affiliateModal, affiliateRows, wireAffiliateRows } from './affiliates.js';
 import { planVisits } from './tasks.js';
+import { sectionMenu, wireSections } from '../sections.js';
 import { copyText, dateTime, esc, formData, fullDate, money, nowLocalInput, num, openModal, options, shortDate, toast } from '../util.js';
+
+const cardHead = (title, hint, controls = '') => `<div class="card-head titled"><div><h2>${title}</h2><p>${hint}</p></div>${controls}</div>`;
 
 const FOLLOW_UPS = [
   { label: '+3 days', days: 3 },
@@ -41,13 +44,25 @@ export async function render(page, { params, refresh, isCurrent }) {
       ${admin ? `<div class="controls"><a class="btn secondary" href="#/partner/${p.id}/edit">Edit</a><button class="btn secondary" data-plan-visit>Plan visit</button><button class="btn" data-log>+ Log activity</button></div>` : ''}
     </div>
 
+    ${sectionMenu(
+      [
+        admin && ['pipeline', 'Pipeline'],
+        admin && ['mail', 'E-mails & flyers'],
+        showAffiliate && ['perf', 'Bookings'],
+        ['activity', `Activity <span class="count">${activities.length}</span>`],
+        ['contacts', `Contacts <span class="count">${contacts.length}</span>`],
+        ['details', 'Details'],
+      ].filter(Boolean),
+      'on-page'
+    )}
     <div class="grid grid-side" style="margin-top:0">
       <div class="stack">
         ${
           admin
-            ? `<section class="card">
-            <div class="card-head"><h2>Pipeline</h2></div>
+            ? `<section class="card" data-sec="pipeline">
+            ${cardHead('Pipeline', 'Where you are with them and when to go back')}
             <div class="stage-picker">${STAGES.map((s) => `<button type="button" title="${esc(s.hint)}" data-stage="${s.value}" aria-pressed="${p.stage === s.value}">${s.label}</button>`).join('')}</div>
+            <div class="track">
             <div class="line"><span class="lbl">Interest</span><div class="chips">${INTEREST.map(
               (i) => `<button type="button" data-interest="${i.value}" aria-pressed="${p.interest === i.value}">${i.label}</button>`
             ).join('')}</div></div>
@@ -58,6 +73,12 @@ export async function render(page, { params, refresh, isCurrent }) {
                     ${p.next_follow_up ? '<button type="button" data-follow="clear">Clear</button>' : ''}</div></div>`
                 : ''
             }
+            </div>
+            ${['declined', 'on_hold'].includes(p.stage) && p.declined_reason ? `<p class="muted" style="margin-top:12px">${p.stage === 'on_hold' ? 'On hold' : 'Declined'}: ${esc(p.declined_reason)}</p>` : ''}
+          </section>
+          <section class="card" data-sec="mail">
+            ${cardHead('E-mails &amp; flyers', 'What they got from us and when')}
+            <div class="track">
             <div class="line"><span class="lbl">Welcome e-mail</span>${
               p.welcome_sent ? `<span class="pill good">✓ Sent ${shortDate(p.welcome_sent)}</span>` : '<span class="pill">Not sent yet</span>'
             }
@@ -79,13 +100,13 @@ export async function render(page, { params, refresh, isCurrent }) {
                 <input class="input welcome-date" type="date" max="${today()}" value="${day ?? ''}" data-flyers-date="${size}" aria-label="Date ${size} flyers were left there" />
                 ${day ? `<button type="button" data-flyers-clear="${size}">None there now</button>` : ''}</div></div>`;
             }).join('')}
-            ${['declined', 'on_hold'].includes(p.stage) && p.declined_reason ? `<p class="muted" style="margin-top:12px">${p.stage === 'on_hold' ? 'On hold' : 'Declined'}: ${esc(p.declined_reason)}</p>` : ''}
+            </div>
           </section>`
             : ''
         }
-        ${showAffiliate ? '<section class="card" id="perf"><div class="card-head"><h2>Partnership &amp; bookings</h2></div><p class="empty">Loading…</p></section>' : ''}
-        <section class="card">
-          <div class="card-head"><h2>Activity <span class="muted">(${activities.length})</span></h2>${admin ? '<button class="link-btn" data-followup-mail>+ Follow-up e-mail</button>' : ''}</div>
+        ${showAffiliate ? `<section class="card" id="perf" data-sec="perf">${cardHead('Partnership &amp; bookings', 'Codes and what guests booked with them')}<p class="empty">Loading…</p></section>` : ''}
+        <section class="card" data-sec="activity">
+          ${cardHead(`Activity <span class="muted">(${activities.length})</span>`, 'Visits, calls and e-mails so far', admin ? '<button class="link-btn" data-followup-mail>+ Follow-up e-mail</button>' : '')}
           ${
             activities.length
               ? `<ol class="timeline">${activities
@@ -102,8 +123,8 @@ export async function render(page, { params, refresh, isCurrent }) {
       </div>
 
       <div class="stack">
-        <section class="card">
-          <div class="card-head"><h2>Contact people</h2>${admin ? '<button class="link-btn" data-contact="new">+ Add</button>' : ''}</div>
+        <section class="card" data-sec="contacts">
+          ${cardHead('Contact people', 'Who to ask for', admin ? '<button class="link-btn" data-contact="new">+ Add</button>' : '')}
           ${
             contacts.length
               ? `<ul class="contacts">${contacts
@@ -122,8 +143,8 @@ export async function render(page, { params, refresh, isCurrent }) {
               : '<p class="empty">No contact people yet.</p>'
           }
         </section>
-        <section class="card">
-          <div class="card-head"><h2>Details</h2></div>
+        <section class="card" data-sec="details">
+          ${cardHead('Details', 'Address, phone and notes', admin ? `<a class="link-btn" href="#/partner/${p.id}/edit">Edit</a>` : '')}
           <dl class="details">
             ${[
               [
@@ -149,6 +170,8 @@ export async function render(page, { params, refresh, isCurrent }) {
       </div>
     </div>
     ${admin ? '<button class="fab" data-log>+ Log activity</button>' : ''}`;
+
+  wireSections(page);
 
   // ── Actions ──
   const patch = async (body, message = 'Saved') => {
@@ -253,7 +276,7 @@ async function renderPerformance(page, p, cur, isCurrent, refresh) {
   const first = sales.filter((s) => !s.is_cancelled).at(-1)?.booking_date;
   const via = (s) => people.find((a) => codeKey(a.code) === codeKey(s.affiliate_code))?.name ?? 'Hotel code';
   el.innerHTML = `
-    <div class="card-head"><h2>Partnership &amp; bookings</h2>${p.affiliate_code ? `<span class="sub">hotel code <span class="code">${esc(p.affiliate_code)}</span></span>` : ''}</div>
+    ${cardHead('Partnership &amp; bookings', 'Codes and what guests booked with them', p.affiliate_code ? `<span class="sub">hotel code <span class="code">${esc(p.affiliate_code)}</span></span>` : '')}
     ${
       p.affiliate_url
         ? `<div class="line" style="margin:0 0 14px"><span class="mono muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.affiliate_url)}</span><button class="btn secondary sm" data-copy>Copy link</button></div>`
