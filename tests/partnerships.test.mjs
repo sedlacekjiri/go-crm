@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { mergeYears } from '../functions/_lib/partnerships.js';
 import { invoicesOf, parsePartnershipBook, payRest, percentText, pshipAllPaid, pshipPaid, pshipTotals } from '../public/js/partnerships.js';
 
 // Made-up companies in the layout of the "PARTNERSHIPS - FYRIRTÆKI" workbook.
@@ -103,6 +104,43 @@ describe('partnerships workbook', () => {
     const rest = payRest(y, '2026-12-16');
     assert.deepEqual(rest.map((x) => [x.amount, x.paid]), [[80, '2026-04-27'], [30, '2026-12-16'], [20, '2026-12-16']]);
     assert.equal(pshipPaid({ years: { 2026: { ...y, payments: rest } } }, '2026', 'commission').date, '2026-12-16');
+  });
+
+  it('puts last year’s commission in its own year', () => {
+    const row = (name, total, note) => [name, 'a@test.is', 'Böð', '', 5, 5, total, note, 'Virkur', '', '', ''];
+    const list = parsePartnershipBook(
+      [
+        { name: 'Fyrirtæki 26', rows: [HEAD, row('Same', 5000, 'apríl 2026 (f. 2025) = 5.000kr'), row('Both', 9000, '(6000) 27.04.2026 - greitt\n(3000) 17.9.26'), row('Apart', 8000, '11/12/2025 = 7.010kr\n10/12/2026 = 8.000 kr')] },
+        { name: 'MONEYS 26', rows: [['FYRIRTÆKI', '', 'COM FULL 2025\n(x)'], ['Same', '', 5000], ['Both', '', 6000], ['Apart', '', 7000]] },
+        { name: 'MONEYS 27', rows: [['FYRIRTÆKI', '', 'COM FULL 2026'], ['Same', '', 5000]] },
+      ],
+      2026
+    );
+    const [same, both, apart] = list;
+    assert.deepEqual(same.years, { 2025: { commission: 5000, payments: [{ amount: 5000, paid: '2026-04-01', note: 'apríl 2026 (exact day not in the spreadsheet)' }] } });
+    assert.equal(both.years[2026].commission, 3000);
+    assert.equal(both.years[2025].payments[0].paid, '2026-04-27');
+    assert.equal(apart.years[2026].commission, 8000);
+    assert.equal(apart.years[2025].payments[0].paid, '2025-12-11');
+    assert.equal(apart.moved, undefined);
+  });
+
+  it('moves it for companies already in the CRM, but keeps changed amounts', () => {
+    const moved = { from: '2026', to: '2025', was: 9000, amount: 6000 };
+    const fresh = { 2025: { commission: 6000, payments: [{ amount: 6000, paid: '2026-04-27' }] }, 2026: { commission: 3000 } };
+    const merge = (y) => mergeYears({ 2026: y }, fresh, moved);
+    const plain = merge({ commission: 9000, tv: true });
+    assert.deepEqual(plain.years[2026], { commission: 3000, tv: true, payments: [] });
+    assert.equal(plain.years[2025].commission, 6000);
+    assert.deepEqual(mergeYears(plain.years, fresh, moved).years, plain.years); // importing again changes nothing
+    const split = merge({ commission: 9000, payments: [{ amount: 6000, paid: '2026-05-01' }, { amount: 3000, paid: null }] });
+    assert.equal(split.years[2025].payments[0].paid, '2026-05-01');
+    assert.deepEqual(split.years[2026].payments, [{ amount: 3000, paid: null }]);
+    const whole = merge({ commission: 9000, commission_paid: '2026-09-01' });
+    assert.deepEqual(whole.years[2026].payments, [{ amount: 3000, paid: '2026-09-01', note: null }]);
+    const changed = merge({ commission: 9500 });
+    assert.equal(changed.check, true);
+    assert.equal(changed.years[2026].commission, 9500);
   });
 
   it('shows percentages', () => {

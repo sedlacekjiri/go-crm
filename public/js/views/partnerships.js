@@ -167,7 +167,7 @@ export function partnershipModal(p, refresh) {
   let status = p.status;
   const byYear = structuredClone(p.years ?? {});
   const invoices = structuredClone(p.invoices ?? []);
-  const years = [...new Set([thisYear, thisYear + 1, ...Object.keys(byYear).map(Number)])].sort().map(String);
+  const years = [...new Set([thisYear - 1, thisYear, thisYear + 1, ...Object.keys(byYear).map(Number)])].sort().map(String);
   let year = years.includes(v.year) ? v.year : String(thisYear);
   const input = (name, label, attrs = '') => `<label class="field"><span>${label}</span><input class="input" name="${name}" value="${esc(p[name] ?? '')}" ${attrs} /></label>`;
   const area = (name, label, rows, attrs = '') => `<label class="field full"><span>${label}</span><textarea class="input" name="${name}" rows="${rows}" ${attrs}>${esc(p[name] ?? '')}</textarea></label>`;
@@ -425,6 +425,19 @@ export function partnershipModal(p, refresh) {
   });
 }
 
+// Commission per year in the file, and what moves out of this year because it was earned last year.
+function moneyPreview(items) {
+  const sums = {};
+  for (const i of items) for (const [y, x] of Object.entries(i.years)) if (x.commission) sums[y] = (sums[y] ?? 0) + x.commission;
+  const moved = items.filter((i) => i.moved);
+  const { from, to } = moved[0]?.moved ?? {};
+  return `<p class="small" style="margin-top:10px">Commission: ${Object.entries(sums).map(([y, n]) => `<b>${y}</b> ${money(n, 'ISK')}`).join(' · ')}</p>${
+    moved.length
+      ? `<p class="muted small">${money(moved.reduce((n, i) => n + i.moved.amount, 0), 'ISK')} in the ${from} amounts was earned in ${to}, so it counts as ${to} (${moved.map((i) => esc(i.name)).join(', ')}).</p>`
+      : ''
+  }`;
+}
+
 // ── Import of the "PARTNERSHIPS - FYRIRTÆKI" workbook ──────────
 function importModal(refresh) {
   let items = [];
@@ -451,7 +464,7 @@ function importModal(refresh) {
         ? `<div class="flags">${PSHIP_STATUSES.map((s) => ({ ...s, n: items.filter((i) => i.status === s.value).length }))
             .filter((s) => s.n)
             .map((s) => `<span class="cphase ps-${s.value}">${s.n} ${esc(s.label)}</span>`)
-            .join('')}</div>`
+            .join('')}</div>${moneyPreview(items)}`
         : '<p class="muted">No companies found – is this the PARTNERSHIPS file?</p>';
       run.disabled = !items.length;
       run.textContent = items.length ? `Import ${items.length} companies` : 'Import';
@@ -464,7 +477,7 @@ function importModal(refresh) {
     try {
       const r = await api('/api/partnerships', { method: 'POST', body: { import: items } });
       m.close();
-      toast(`${r.added} added, ${r.updated} updated`);
+      toast(`${r.added} added, ${r.updated} updated${r.check?.length ? `. Check the commission of: ${r.check.join(', ')}` : ''}`);
       refresh();
     } catch (err) {
       toast(err.message, 'error');

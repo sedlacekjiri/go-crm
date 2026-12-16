@@ -175,6 +175,35 @@ function invoiceGrid(rows, year) {
   return out;
 }
 
+// When `amt` was paid, read from the "last payout" notes ("(84837) 27.04.2026", "apríl 2026 = 163.632kr").
+const amountsIn = (s) => (s.match(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)|\d{4,}/g) ?? []).map((n) => Number(n.replace(/\./g, '')));
+function payoutOf(amt, notes) {
+  // Within 1%: the notes have a typo or two.
+  const line = notes.split('\n').find((l) => amountsIn(l).some((n) => Math.abs(n - amt) <= amt / 100)) ?? '';
+  const d = line.match(/(\d{1,2})[./](\d{1,2})[./](20\d{2})/);
+  if (d) return { amount: amt, paid: `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`, note: null };
+  const m = line.match(/(\p{L}+)\s+(20\d{2})/u);
+  const mon = m && monthOfName(m[1]);
+  return mon ? { amount: amt, paid: `${m[2]}-${String(mon).padStart(2, '0')}-01`, note: `${m[0]} (exact day not in the spreadsheet)` } : { amount: amt, paid: null, note: null };
+}
+
+// Last year's commission ("COM FULL 2025" on this year's money tab). It's paid out in spring, so this
+// year's amount on the overview can include it: then it moves to the year it was earned. `moved` tells
+// the import to do the same for a company that's already in the CRM.
+function addLastYear(item, year, amt) {
+  const last = String(year - 1);
+  const now = item.years[year];
+  const notes = item.payment_note ?? '';
+  item.years[last] = { ...item.years[last], commission: amt, payments: [payoutOf(amt, notes)] };
+  const total = now?.commission ?? 0;
+  const said = amountsIn(notes);
+  if (total !== amt && !(total > amt && said.includes(amt) && !said.includes(total))) return;
+  item.moved = { from: String(year), to: last, was: total, amount: amt };
+  if (total > amt) now.commission = total - amt;
+  else delete now.commission;
+  if (!Object.keys(now).length) delete item.years[year];
+}
+
 // sheets: [{ name, rows }] with rows as arrays of cells → one item per company.
 export function parsePartnershipBook(sheets, thisYear = new Date().getFullYear()) {
   const items = new Map();
@@ -230,12 +259,15 @@ export function parsePartnershipBook(sheets, thisYear = new Date().getFullYear()
 
   // Money tabs: company ID and billing e-mail sit under the name; ad invoices are in the grid beside it.
   for (const { name, rows, head } of found(/^com\s+full/i)) {
+    // Only this year's tab: next year's starts as a copy with the old amounts under a new heading.
+    const lastYear = tabYear(name) === thisYear ? rows[head].findIndex((h) => new RegExp(`^com\\s+full\\s+${thisYear - 1}`, 'i').test(text(h))) : -1;
     for (const row of rows.slice(head + 1)) {
       const [company, ...lines] = text(row[0]).split('\n').map((l) => l.trim());
       const item = items.get(pshipKey(company));
       if (!item) continue;
       const info = lines.join(' ');
       fill(item, { company_id: info.match(/KT:?\s*([\d-]{10,11})/i)?.[1], billing_email: info.match(EMAIL)?.[0] });
+      if (lastYear > 0 && amount(row[lastYear]) && !item.years[thisYear - 1]?.commission) addLastYear(item, thisYear, amount(row[lastYear]));
     }
     const year = tabYear(name);
     for (const inv of invoiceGrid(rows, year)) {

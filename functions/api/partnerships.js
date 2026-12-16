@@ -5,10 +5,12 @@
 //                                payments: [{ amount, paid (date), note }] } }   commission, often paid in parts
 //            invoices: [{ month: "2026-12", amount, note, sent, paid (date) }]   ad invoices
 //   POST   { import: [rows] }   from the workbook (parsePartnershipBook in public/js/partnerships.js);
-//          adds new companies and fills empty fields, never overwrites what's in the CRM
+//          adds new companies and fills empty fields, never overwrites what's in the CRM (except last
+//          year's commission counted in this year: it moves to its own year, see mergeYears)
 //   DELETE ?id=…
 
 import { authorize, bad, int, isDate, json, now, oneOf, parseJson, readJson, str, uuid } from '../_lib/db.js';
+import { mergeYears } from '../_lib/partnerships.js';
 
 const STATUSES = ['active', 'talks', 'contacted', 'idea', 'ending', 'staff', 'declined'];
 const CATEGORIES = ['baths', 'boats', 'adventure', 'tours', 'shows', 'food', 'other'];
@@ -94,6 +96,7 @@ export async function onRequestPost({ request, env }) {
     const byKey = new Map(results.filter((r) => r.import_key).map((r) => [r.import_key, r]));
     const byName = new Map(results.map((r) => [r.name.toLowerCase(), r]));
     const changed = new Map();
+    const check = []; // companies whose two years need a look by hand
     let added = 0;
     for (const item of b.import) {
       const key = str(item?.import_key, 200);
@@ -103,7 +106,11 @@ export async function onRequestPost({ request, env }) {
       const row = old ? { ...old, import_key: old.import_key ?? key } : { id: uuid(), import_key: key, created_at: now(), updated_at: now() };
       for (const [k, clean] of Object.entries(FIELDS)) {
         if (!old) row[k] = clean(item[k]);
-        else if (k === 'years') row.years = cleanYears({ ...item.years, ...parseJson(old.years, {}) });
+        else if (k === 'years') {
+          const r = mergeYears(parseJson(old.years, {}), item.years, item.moved);
+          row.years = cleanYears(r.years);
+          if (r.check) check.push(old.name);
+        }
         else if (!old[k]) row[k] = clean(item[k]);
       }
       if (old && Object.keys(row).every((k) => (row[k] ?? null) === (old[k] ?? null))) continue;
@@ -114,7 +121,7 @@ export async function onRequestPost({ request, env }) {
     }
     const rows = [...changed.values()];
     for (let i = 0; i < rows.length; i += 50) await db.batch(rows.slice(i, i + 50).map((r) => save(db, r)));
-    return json({ added, updated: rows.length - added });
+    return json({ added, updated: rows.length - added, check });
   }
 
   const existing = b.id ? await db.prepare('SELECT * FROM partnerships WHERE id = ?').bind(b.id).first() : null;
