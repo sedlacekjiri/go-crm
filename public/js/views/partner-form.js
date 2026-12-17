@@ -32,6 +32,7 @@ export function render(page, { params, query }) {
     type: PARTNER_TYPES.some((t) => t.value === query.get('type')) ? query.get('type') : 'hotel',
     area: AREAS[0],
     stage: 'new',
+    name: query.get('name') ?? '',
   };
   const v = (k) => esc(p[k] ?? '');
   const people = editing ? state.affiliates.filter((a) => a.partner_id === editing.id).length : 0;
