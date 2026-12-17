@@ -605,7 +605,59 @@ export function partnerByCode(partners, affiliates = []) {
   // Caren's affiliate report names the hotel instead of giving its code: the name counts too,
   // unless it is already someone's code.
   for (const p of partners) if (p.name?.trim() && !map.has(codeKey(p.name))) map.set(codeKey(p.name), p);
-  return map;
+  return new CodeMap(map, partners, affiliates);
+}
+
+// Words that say what kind of place it is, not which one: "Hotel Klettur" = "Klettur" = "Klettur Hotel".
+const PLACE_WORDS = new Set(['the', 'hotel', 'hotels', 'guesthouse', 'guest', 'house', 'hostel', 'apartments', 'apartment', 'inn', 'reykjavik', 'by', 'and']);
+
+// Loose form of a place name: no accents, case, punctuation or words like "hotel".
+export function nameKey(name) {
+  const words = String(name ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/&/g, ' and ')
+    .split(/[^a-z0-9]+/).filter(Boolean);
+  const core = words.filter((w) => !PLACE_WORDS.has(w));
+  return (core.length ? core : words).join(' ');
+}
+
+// Exact codes and names first; otherwise the hotel whose name is loosely the same (only if just one is).
+// A front-line person's own code is never taken for a hotel's name.
+class CodeMap extends Map {
+  constructor(exact, partners, affiliates) {
+    super(exact);
+    this.loose = new Map();
+    for (const p of partners) {
+      const k = nameKey(p.name);
+      if (k) this.loose.set(k, this.loose.has(k) && this.loose.get(k) !== p ? null : p);
+    }
+    this.people = new Set(affiliates.filter((a) => a.code).map((a) => codeKey(a.code)));
+  }
+  get(code) {
+    const key = codeKey(code);
+    if (super.has(key)) return super.get(key);
+    if (!key || this.people.has(key)) return undefined;
+    return this.loose.get(nameKey(key)) ?? undefined;
+  }
+  has(code) {
+    return this.get(code) !== undefined;
+  }
+}
+
+// Sales whose code no hotel or front-line person in the CRM has, per code: so none go missing silently.
+export function unlinkedCodes(sales, partners, cur, affiliates = []) {
+  const byCode = partnerByCode(partners, affiliates);
+  const people = affiliateByCode(affiliates);
+  const rows = new Map();
+  for (const s of activeSales(sales)) {
+    const code = (s.affiliate_code ?? '').trim();
+    if (!code || byCode.has(code) || people.has(codeKey(code))) continue;
+    const row = rows.get(codeKey(code)) ?? { code, bookings: 0, revenue: 0 };
+    row.bookings += 1;
+    row.revenue += saleValue(s, cur);
+    rows.set(codeKey(code), row);
+  }
+  return [...rows.values()].sort((a, b) => b.revenue - a.revenue);
 }
 
 export const affiliateByCode = (affiliates = []) => new Map(affiliates.filter((a) => a.code).map((a) => [codeKey(a.code), a]));

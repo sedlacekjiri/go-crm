@@ -264,19 +264,19 @@ async function renderPerformance(page, p, cur, isCurrent, refresh) {
   const people = state.affiliates.filter((a) => a.partner_id === p.id);
   const byCode = partnerByCode(state.partners, state.affiliates);
   // Its codes and its people's, plus its name (Caren's affiliate report uses names).
-  const codes = new Set([p.affiliate_code, ...people.map((a) => a.code), p.name].filter(Boolean).map(codeKey).filter((k) => byCode.get(k)?.id === p.id));
+  const mine = (s) => byCode.get(s.affiliate_code)?.id === p.id;
   // All bookings since a year before they became a partner (and anything booked ahead).
   const from = shiftDate(p.accepted_at || p.created_at.slice(0, 10), -365);
   const allSales = await loadSales(from, shiftDate(today(), 400));
   if (!isCurrent()) return;
-  const sales = allSales.filter((s) => codes.has(codeKey(s.affiliate_code)));
+  const sales = allSales.filter(mine);
   const all = totals(sales, cur);
   const last30 = totals(
     sales.filter((s) => s.booking_date >= shiftDate(today(), -29) && s.booking_date <= today()),
     cur
   );
   const first = sales.filter((s) => !s.is_cancelled).at(-1)?.booking_date;
-  const via = (s) => people.find((a) => codeKey(a.code) === codeKey(s.affiliate_code))?.name ?? (codeKey(s.affiliate_code) === codeKey(p.name) ? 'Affiliate report' : 'Hotel code');
+  const via = (s) => people.find((a) => codeKey(a.code) === codeKey(s.affiliate_code))?.name ?? (codeKey(s.affiliate_code) === codeKey(p.affiliate_code) ? 'Hotel code' : 'Affiliate report');
   el.innerHTML = `
     ${cardHead('Partnership &amp; bookings', 'Codes and what guests booked with them', p.affiliate_code ? `<span class="sub">hotel code <span class="code">${esc(p.affiliate_code)}</span></span>` : '')}
     ${

@@ -48,7 +48,7 @@ describe('affiliate report', () => {
   });
 });
 
-import { partnerByCode, revenueByPartner } from '../public/js/lib.js';
+import { partnerByCode, revenueByPartner, unlinkedCodes } from '../public/js/lib.js';
 describe('hotels matched by name', () => {
   const partners = [
     { id: 'k', name: 'Hotel Klettur', affiliate_code: null },
@@ -66,5 +66,38 @@ describe('hotels matched by name', () => {
     const [row] = revenueByPartner(sales, partners, 'EUR');
     assert.equal(row.partner.id, 'k');
     assert.equal(row.revenue, 260);
+  });
+});
+
+describe('hotels matched by a loosely equal name', () => {
+  const partners = [
+    { id: 'k', name: 'Klettur', affiliate_code: 'KLT' },
+    { id: 'l', name: 'Hótel Lotus', affiliate_code: null },
+    { id: 'b1', name: 'Hotel Borg', affiliate_code: null },
+    { id: 'b2', name: 'Borg Guesthouse', affiliate_code: null },
+  ];
+  const affiliates = [{ id: 'a', partner_id: null, name: 'Sara', code: 'hotel sara' }];
+  it('ignores "hotel", accents and case', () => {
+    const map = partnerByCode(partners, affiliates);
+    assert.equal(map.get('Hotel Klettur').id, 'k');
+    assert.equal(map.get('Klettur Hotel').id, 'k');
+    assert.equal(map.get('hotel lotus').id, 'l');
+    assert.equal(map.get('KLT').id, 'k');
+  });
+  it('does not guess when two hotels fit, or when it is a person’s code', () => {
+    const map = partnerByCode(partners, affiliates);
+    assert.equal(map.get('Borg'), undefined);
+    assert.equal(map.has('Hotel Sara'), false);
+    assert.equal(map.get('Hotel Borg').id, 'b1', 'the exact name still works');
+  });
+  it('lists sales no partner has, so they are not lost', () => {
+    const sales = [
+      { affiliate_code: 'Hotel Klettur', amount_eur: 260, amount_isk: 0, is_cancelled: false },
+      { affiliate_code: 'Hotel Saga', amount_eur: 100, amount_isk: 0, is_cancelled: false },
+      { affiliate_code: 'hotel sara', amount_eur: 50, amount_isk: 0, is_cancelled: false },
+      { affiliate_code: '', amount_eur: 70, amount_isk: 0, is_cancelled: false },
+    ];
+    assert.deepEqual(unlinkedCodes(sales, partners, 'EUR', affiliates), [{ code: 'Hotel Saga', bookings: 1, revenue: 100 }]);
+    assert.equal(revenueByPartner(sales.slice(0, 1), partners, 'EUR', affiliates)[0].partner.id, 'k');
   });
 });

@@ -17,6 +17,7 @@ import {
   nextFollowUps,
   partnerByCode,
   revenueByPartner,
+  unlinkedCodes,
   revenueSeries,
   shiftDate,
   STAGES,
@@ -63,6 +64,7 @@ export async function render(page, { isCurrent }) {
   const elapsed = monthElapsed(month);
   const top = revenueByPartner(partnerSales, state.partners, cur, state.affiliates).slice(0, 5);
   const byId = new Map(state.partners.map((p) => [p.id, p]));
+  const unlinked = unlinkedCodes(sales.filter((s) => s.booking_date >= chartFrom), state.partners, cur, state.affiliates);
   const recent = state.activities.slice(0, 8);
   const maxStage = Math.max(1, ...STAGES.map((s) => count(s.value)));
   const rooms = roomTotals(state.partners);
@@ -142,6 +144,17 @@ export async function render(page, { isCurrent }) {
                 )
                 .join('')}</div>`
             : '<p class="empty">No partner bookings yet. They show up once a partner’s affiliate code appears in imported sales.</p>'
+        }
+        ${
+          unlinked.length
+            ? `<p class="muted small" style="margin:14px 0 6px">Not linked to a partner – not counted above. Give the hotel this code or name to count it.</p>
+              <div class="list">${unlinked
+                .slice(0, 5)
+                .map(
+                  (r) => `<a class="row" href="${isAdmin() ? `#/partners/new?name=${encodeURIComponent(r.code)}` : '#/sales'}"><span class="name">${esc(r.code)}${isAdmin() ? ' <span class="muted small">· + Add as partner</span>' : ''}</span><span class="val num">${money(r.revenue, cur)}<small>${r.bookings}×</small></span></a>`
+                )
+                .join('')}</div>`
+            : ''
         }
       </section>
     </div>
