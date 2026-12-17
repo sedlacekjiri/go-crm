@@ -68,6 +68,12 @@ Each check returns up to 5 reviews; the CRM keeps every review it has seen, so t
    created date and total price are required; *Affiliate / source* links a booking to a partner.
 4. Import. Re-importing overlapping periods is safe – bookings are updated by booking number.
 
+**Affiliate report** (Caren → Reports → Affiliates, `ExportReports.xlsx`) can be imported the same way. It
+has totals per affiliate and day, not bookings, so the CRM reads its *Day* sheet and makes one sale per
+order (booking numbers `CA-AFFILIATE-YYYYMMDD-EUR1`). Choose the brand on the import page. Importing
+the same period again replaces those sales, so changes in Caren come through. An affiliate is linked to
+the hotel or front-line person with the same name in the CRM, or by its name as affiliate code.
+
 Set each partner's **Affiliate code** exactly as it appears in the export (case doesn't matter).
 Codes that don't belong to any partner are still imported and listed under *Sales → By source*.
 Amounts are converted to EUR and ISK with the ECB rate of the booking date

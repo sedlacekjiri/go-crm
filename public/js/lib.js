@@ -442,6 +442,70 @@ export function buildSales(rows, mapping, options) {
   return { sales, errors };
 }
 
+// ── Caren affiliate report ─────────────────────────────────────
+// Reports → Affiliates in Caren exports totals, not bookings: one row per affiliate and day with
+// the number of orders, rental days and amount in each currency ("Order EUR", "Amount EUR", …).
+// Its "Day" sheet becomes one sale per order, split evenly. Booking numbers are made from the
+// affiliate, the day and the currency (CA-HOTELKLETTUR-20261216-EUR1), so importing the same period
+// again replaces those sales: `prefixes` names what to clear first.
+export const isAffiliateReport = (headers = []) => {
+  const h = headers.map((x) => normalize(x));
+  return h.includes('affiliate') && h.includes('date') && h.some((x) => /^order [a-z]{3}$/.test(x)) && h.some((x) => /^amount [a-z]{3}$/.test(x));
+};
+export const reportKey = (name) => String(name ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 40) || 'NONAME';
+
+// rows: objects keyed by header. options: { brand: car|camper, codeFor(name) → affiliate code }
+export function parseAffiliateReport(rows, { brand = 'car', codeFor = (name) => name } = {}) {
+  const sales = [];
+  const errors = [];
+  const prefixes = new Set();
+  let from = null;
+  let to = null;
+  rows.forEach((row, i) => {
+    const line = i + 2;
+    const name = String(row.Affiliate ?? '').trim();
+    if (!name) return;
+    const date = parseDate(row.Date, 'dmy');
+    if (!date) return void errors.push({ row: line, message: `Invalid date "${row.Date ?? ''}"` });
+    if (!from || date < from) from = date;
+    if (!to || date > to) to = date;
+    const key = reportKey(name);
+    prefixes.add(`CA-${key}-`);
+    for (const header of Object.keys(row)) {
+      const cur = header.match(/^Order ([A-Z]{3})$/i)?.[1]?.toUpperCase();
+      if (!cur) continue;
+      const orders = Math.round(parseNumber(row[header]) ?? 0);
+      if (orders <= 0) continue;
+      const amount = parseNumber(row[`Amount ${cur}`]);
+      if (amount === null) {
+        errors.push({ row: line, message: `Invalid amount for ${orders} ${cur} order(s)` });
+        continue;
+      }
+      const days = parseNumber(row[`Days ${cur}`]) ?? 0;
+      // Even split; the last order takes the rounding, so the total stays exact.
+      const each = Math.round((amount / orders) * 100) / 100;
+      for (let n = 1; n <= orders; n++) {
+        sales.push({
+          booking_ref: `CA-${key}-${date.replace(/-/g, '')}-${cur}${n}`,
+          booking_date: date,
+          pickup_date: null,
+          return_date: null,
+          brand,
+          vehicle: null,
+          rental_days: days ? Math.max(1, Math.round(days / orders)) : null,
+          amount: n < orders ? each : Math.round((amount - each * (orders - 1)) * 100) / 100,
+          currency: cur,
+          affiliate_code: codeFor(name),
+          status: 'Affiliate report',
+          is_cancelled: false,
+          customer_country: null,
+        });
+      }
+    }
+  });
+  return { sales, errors, from, to, prefixes: [...prefixes] };
+}
+
 // ── Exchange rates (ECB via frankfurter.dev, "1 EUR = x") ────────
 // rates: { 'YYYY-MM-DD': { ISK: 140, USD: 1.1 } }. Weekends use the latest earlier rate.
 export function rateOn(rates, date, currency) {

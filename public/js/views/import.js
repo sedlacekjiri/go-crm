@@ -1,6 +1,8 @@
 // Import a Caren booking export (CSV / Excel): map columns, preview, convert to EUR/ISK, upload.
+// Caren's affiliate report (Reports → Affiliates, ExportReports.xlsx) is recognised and read from its
+// Day sheet instead: it has totals per affiliate and day, not bookings.
 import { emptyBox, miniKpi, pageHeader } from '../components.js';
-import { affiliateByCode, buildSales, codeKey, convert, guessMapping, IMPORT_FIELDS, partnerByCode } from '../lib.js';
+import { affiliateByCode, buildSales, codeKey, convert, guessMapping, IMPORT_FIELDS, isAffiliateReport, parseAffiliateReport, partnerByCode } from '../lib.js';
 import { api, clearSalesCache, fetchDailyRates, isAdmin, loadData, state } from '../store.js';
 import { esc, money, options, shortDate, storage, toast } from '../util.js';
 
@@ -18,6 +20,12 @@ async function readFile(file) {
   if (/\.(xlsx|xls|ods)$/i.test(file.name)) {
     const X = await import(XLSX);
     const wb = X.read(await file.arrayBuffer(), { cellDates: true });
+    const headersOf = (ws) => (X.utils.sheet_to_json(ws, { header: 1 })[0] ?? []).map(String);
+    // The affiliate report: its Day sheet has a row per affiliate and day.
+    const day = wb.SheetNames.find((n) => n.toLowerCase() === 'day' && isAffiliateReport(headersOf(wb.Sheets[n])));
+    if (day) return { name: file.name, report: true, headers: headersOf(wb.Sheets[day]), rows: X.utils.sheet_to_json(wb.Sheets[day], { defval: '', raw: false }) };
+    if (wb.SheetNames.some((n) => /^(day|month|week|year|all)$/i.test(n)) && !wb.SheetNames.some((n) => isAffiliateReport(headersOf(wb.Sheets[n]))) && headersOf(wb.Sheets[wb.SheetNames[0]]).includes('All Order'))
+      throw new Error('This Caren report has totals only, without affiliates. Export Reports → Affiliates, or the bookings list.');
     const ws = wb.Sheets[wb.SheetNames[0]];
     const rows = X.utils.sheet_to_json(ws, { defval: '', raw: true });
     const headers = (X.utils.sheet_to_json(ws, { header: 1 })[0] ?? []).map(String);
@@ -33,8 +41,8 @@ export function render(page, ctx) {
     page.innerHTML = emptyBox('View only', 'Only the admin can import sales.');
     return;
   }
-  const parsed = sheet ? buildSales(sheet.rows, mapping, opts) : null;
-  const missing = IMPORT_FIELDS.filter((f) => f.required && !mapping[f.key]);
+  const parsed = sheet?.report ? parseAffiliateReport(sheet.rows, { brand: opts.reportBrand ?? 'car', codeFor: reportCode }) : sheet ? buildSales(sheet.rows, mapping, opts) : null;
+  const missing = sheet?.report ? [] : IMPORT_FIELDS.filter((f) => f.required && !mapping[f.key]);
 
   page.innerHTML = `
     <a class="back" href="#/sales">← Sales</a>
@@ -46,7 +54,7 @@ export function render(page, ctx) {
       <label class="drop"><b>${sheet ? esc(sheet.name) : 'Tap to choose a file'}</b><span>${sheet ? `${sheet.rows.length} rows · ${sheet.headers.length} columns` : '.csv, .xlsx, .xls'}</span>
         <input type="file" accept=".csv,.txt,.xlsx,.xls,.ods" hidden data-file /></label>
     </section>
-    ${sheet ? mappingCard() : ''}
+    ${sheet?.report ? reportCard(parsed) : sheet ? mappingCard() : ''}
     ${sheet ? previewCard(parsed, missing) : ''}`;
 
   page.querySelector('[data-file]').addEventListener('change', async (e) => {
@@ -56,7 +64,7 @@ export function render(page, ctx) {
       sheet = await readFile(file);
       if (!sheet.rows.length) throw new Error('The file has no rows.');
       const saved = JSON.parse(storage.get(mappingKey(sheet.headers)) || 'null');
-      mapping = saved?.mapping ?? guessMapping(sheet.headers);
+      mapping = sheet.report ? {} : saved?.mapping ?? guessMapping(sheet.headers);
       if (saved?.opts) opts = saved.opts;
       result = null;
     } catch (err) {
@@ -80,6 +88,35 @@ export function render(page, ctx) {
     })
   );
   page.querySelector('[data-import]')?.addEventListener('click', (e) => runImport(e.target, parsed, page, ctx));
+}
+
+// The affiliate's name in Caren → its code in the CRM: a hotel or front-line person with that exact
+// name and a code. Otherwise the name itself, which links up once a partner gets it as its code.
+function reportCode(name) {
+  const key = codeKey(name);
+  const hotel = state.partners.find((p) => codeKey(p.name) === key && p.affiliate_code?.trim());
+  const person = state.affiliates.find((a) => codeKey(a.name) === key && a.code);
+  return hotel?.affiliate_code.trim() ?? person?.code ?? name;
+}
+
+function reportCard(parsed) {
+  return `<section class="card">
+    <div class="card-head"><h2>2 · Affiliate report</h2></div>
+    <p class="steps" style="margin-bottom:12px">This is Caren's affiliate report: totals per affiliate and day, read from its <b>Day</b> sheet.
+      Each order becomes one sale on that day, with the day's amount split evenly. Importing the same period again replaces these sales, so changes and cancellations in Caren come through.</p>
+    <div class="form-grid three">
+      <label class="field"><span>Brand</span><select class="input" data-opt="reportBrand">${options(
+        [
+          { value: 'car', label: 'Go Car Rentals' },
+          { value: 'camper', label: 'Go Campers' },
+        ],
+        opts.reportBrand ?? 'car'
+      )}</select><small>The report doesn't say – choose the Caren account it came from.</small></label>
+      <div class="field"><span>Period in the file</span><b style="padding:10px 0">${parsed.from ? `${shortDate(parsed.from)} – ${shortDate(parsed.to)}` : '–'}</b></div>
+      <div class="field"><span>Affiliates</span><b style="padding:10px 0">${parsed.prefixes.length}</b></div>
+    </div>
+    <p class="muted small" style="margin-top:8px">The report has no booking numbers, customers or rental dates. Don't also add these orders by hand, or they count twice.</p>
+  </section>`;
 }
 
 function mappingCard() {
@@ -177,27 +214,29 @@ function previewCard(parsed, missing) {
     ${
       result
         ? `<div class="banner" style="margin:14px 0 0;background:var(--good-soft);color:var(--good);border-color:transparent">✓ Imported ${result.count} bookings (${shortDate(result.from)} – ${shortDate(result.to)}). <a class="link-btn" href="#/sales">Open sales →</a></div>`
-        : `<button class="btn" style="margin-top:14px" data-import ${sales.length ? '' : 'disabled'}>Import ${sales.length} bookings</button>`
+        : `<button class="btn" style="margin-top:14px" data-import ${sales.length || (sheet.report && parsed.from) ? '' : 'disabled'}>Import ${sales.length} bookings</button>`
     }
   </section>`;
 }
 
 async function runImport(button, parsed, page, ctx) {
   const { sales } = parsed;
+  const replace = sheet.report && parsed.from ? { from: parsed.from, to: parsed.to, prefixes: parsed.prefixes } : undefined;
   const dates = sales.map((s) => s.booking_date).sort();
   button.disabled = true;
   button.textContent = 'Importing…';
   try {
-    const rates = await fetchDailyRates(dates[0], dates.at(-1), [...new Set(sales.map((s) => s.currency))]);
+    // A report period without orders still clears what an earlier import put there.
+    const rates = sales.length ? await fetchDailyRates(dates[0], dates.at(-1), [...new Set(sales.map((s) => s.currency))]) : {};
     const rows = sales.map((s) => ({ ...s, ...convert(s.amount, s.currency, s.booking_date, rates) }));
-    for (let i = 0; i < rows.length; i += 500) {
+    for (let i = 0; i < Math.max(rows.length, replace ? 1 : 0); i += 500) {
       button.textContent = `Importing… ${Math.min(i + 500, rows.length)} / ${rows.length}`;
-      await api('/api/sales', { method: 'POST', body: { rows: rows.slice(i, i + 500) } });
+      await api('/api/sales', { method: 'POST', body: { rows: rows.slice(i, i + 500), ...(i === 0 ? { replace } : {}) } });
     }
-    storage.set(mappingKey(sheet.headers), JSON.stringify({ mapping, opts }));
+    if (!sheet.report) storage.set(mappingKey(sheet.headers), JSON.stringify({ mapping, opts }));
     clearSalesCache();
     await loadData();
-    result = { count: rows.length, from: dates[0], to: dates.at(-1) };
+    result = { count: rows.length, from: dates[0] ?? parsed.from, to: dates.at(-1) ?? parsed.to };
     toast(`Imported ${rows.length} bookings`);
     render(page, ctx);
   } catch (err) {
