@@ -47,3 +47,24 @@ describe('affiliate report', () => {
     assert.equal(reportKey(''), 'NONAME');
   });
 });
+
+import { partnerByCode, revenueByPartner } from '../public/js/lib.js';
+describe('hotels matched by name', () => {
+  const partners = [
+    { id: 'k', name: 'Hotel Klettur', affiliate_code: null },
+    { id: 'l', name: 'Hotel Lotus', affiliate_code: 'LOTUS' },
+    { id: 'x', name: 'LOTUS', affiliate_code: null },
+  ];
+  it('links a report sale to the hotel with that name, codes first', () => {
+    const map = partnerByCode(partners);
+    assert.equal(map.get('hotel klettur').id, 'k');
+    assert.equal(map.get('hotel lotus').id, 'l');
+    assert.equal(map.get('lotus').id, 'l', 'a code wins over another partner’s name');
+  });
+  it('counts it as partner revenue', () => {
+    const sales = [{ affiliate_code: 'Hotel Klettur', amount_eur: 260, amount_isk: 35000, is_cancelled: false }];
+    const [row] = revenueByPartner(sales, partners, 'EUR');
+    assert.equal(row.partner.id, 'k');
+    assert.equal(row.revenue, 260);
+  });
+});
