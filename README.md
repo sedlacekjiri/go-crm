@@ -16,7 +16,8 @@ Push to GitHub → Cloudflare deploys it.
 - **Collaborators**: influencer / content-creator deals (replaces the collaboration spreadsheet) –
   vehicle & dates, what they'll create, price & refund, moodboard / content / OneDrive, "content overdue" alerts
 - **Visit log** with follow-up reminders (the "+ Log visit" button on the phone)
-- **Sales**: import of the Caren (booking.caren.is) export, revenue by day / week / month,
+- **Sales**: import of the Caren (booking.caren.is) export, or **+ Add sale** by hand (office, phone,
+  walk-in), revenue by day / week / month,
   Go Car Rentals vs Go Campers, EUR ⇄ ISK (daily ECB rates), attribution by affiliate code
 - **Goals**: monthly targets with an "on pace" indicator
 - **Team & access**: everyone has their own login (e-mail + password) and profile photo. The owner signs in
@@ -71,6 +72,17 @@ Set each partner's **Affiliate code** exactly as it appears in the export (case 
 Codes that don't belong to any partner are still imported and listed under *Sales → By source*.
 Amounts are converted to EUR and ISK with the ECB rate of the booking date
 ([frankfurter.dev](https://frankfurter.dev)). Cancelled bookings are kept but not counted.
+
+## Adding a sale by hand
+
+CRM → **Sales → + Add sale** (anyone who can edit Sales). Choose the brand, booking date, amount and
+currency, and who brought the customer (a front-line person, a hotel, another code or nobody). It
+counts everywhere an imported booking does: revenue, goals, partner pages and affiliate commission.
+The amount is converted to EUR and ISK with the ECB rate of the booking date.
+
+Manual sales are tagged *Manual* and can be changed or deleted by clicking them; imported ones can't.
+Without a booking number the CRM makes one (`M-YYMMDD-XXXX`). If the booking is also in Caren, enter
+its Caren number: the next import then replaces the manual sale instead of counting it twice.
 
 ## Files
 

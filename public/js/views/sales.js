@@ -1,8 +1,9 @@
-// Sales imported from Caren: revenue per day / week / month, per brand and per partner, EUR or ISK.
+// Sales imported from Caren and added by hand: revenue per day / week / month, per brand and per partner, EUR or ISK.
 import { revenueChart } from '../chart.js';
 import { emptyBox, kpi, onSeg, pageHeader, seg } from '../components.js';
 import { affiliateByCode, brandLabel, codeKey, isPartnerSale, parseNumber, partnerByCode, revenueBySource, revenueSeries, saleValue, shiftDate, today, totals } from '../lib.js';
-import { currency, isAdmin, loadSales, state } from '../store.js';
+import { can, currency, isAdmin, loadSales, state } from '../store.js';
+import { saleModal } from './sale-form.js';
 import { esc, money, num, options, pct, shortDate } from '../util.js';
 
 const PRESETS = [
@@ -40,7 +41,11 @@ const v = { preset: '30d', range: presetRange('30d'), granularity: 'day', brand:
 export async function render(page, ctx) {
   const cur = currency.value;
   page.innerHTML = `
-    ${pageHeader('Sales', 'Bookings imported from Caren', isAdmin() ? '<a class="btn" href="#/sales/import">Import bookings</a>' : '')}
+    ${pageHeader(
+      'Sales',
+      'Bookings imported from Caren or added by hand',
+      isAdmin() && can('sales') ? '<a class="btn secondary" href="#/sales/import">Import bookings</a><button class="btn" type="button" data-add>+ Add sale</button>' : ''
+    )}
     <div class="toolbar">
       <select class="input" data-f="preset" aria-label="Period">${options(PRESETS, v.preset)}</select>
       ${v.preset === 'custom' ? `<input class="input" type="date" data-f="from" value="${v.range.from}" max="${v.range.to}" aria-label="From" /><input class="input" type="date" data-f="to" value="${v.range.to}" min="${v.range.from}" aria-label="To" />` : ''}
@@ -69,6 +74,17 @@ export async function render(page, ctx) {
     <div id="salesBody"><div class="loading">Loading…</div></div>`;
 
   const rerender = () => render(page, ctx);
+  // A new sale may be older than the period shown: widen it so the sale is in view.
+  page.querySelector('[data-add]')?.addEventListener('click', () =>
+    saleModal(null, (s) => {
+      if (s && s.booking_date < v.range.from) {
+        v.preset = 'custom';
+        v.range = { ...v.range, from: s.booking_date };
+        v.granularity = autoGranularity(v.range);
+      }
+      rerender();
+    })
+  );
   page.querySelectorAll('[data-f]').forEach((el) =>
     el.addEventListener('change', () => {
       const f = el.dataset.f;
@@ -100,7 +116,7 @@ export async function render(page, ctx) {
       info?.n
         ? `<p>${num(info.n)} bookings are imported in total (${shortDate(info.first)} – ${shortDate(info.last)}). Try a longer period.</p>`
         : isAdmin()
-          ? '<p>Export bookings from Caren and <a class="link-btn" href="#/sales/import">import them</a>.</p>'
+          ? '<p>Export bookings from Caren and <a class="link-btn" href="#/sales/import">import them</a>, or add a sale with <b>+ Add sale</b>.</p>'
           : ''
     );
     return;
@@ -118,10 +134,12 @@ export async function render(page, ctx) {
   );
   const bySource = revenueBySource(sales, state.partners, cur, state.affiliates);
   const list = v.showAll ? sales : sales.slice(0, 30);
+  const editable = isAdmin() && can('sales');
+  const manual = sales.filter((s) => s.entered_by).length;
 
   body.innerHTML = `
     <div class="kpis">
-      ${kpi('Revenue', money(t.revenue, cur), `${t.bookings} bookings${t.cancelled ? ` · ${t.cancelled} cancelled` : ''}`)}
+      ${kpi('Revenue', money(t.revenue, cur), `${t.bookings} bookings${t.cancelled ? ` · ${t.cancelled} cancelled` : ''}${manual ? ` · ${manual} manual` : ''}`)}
       ${kpi('Avg. booking', money(t.avgBooking, cur), t.avgDays ? `${num(t.avgDays, 1)} rental days on average` : '')}
       ${kpi('Via partners', money(pt.revenue, cur), `${pt.bookings} bookings`)}
       ${kpi('Partner share', pct(pt.revenue, t.revenue), 'of revenue')}
@@ -158,8 +176,9 @@ export async function render(page, ctx) {
         <tbody>${list
           .map((s) => {
             const p = byCode.get(codeKey(s.affiliate_code));
-            return `<tr class="${s.is_cancelled ? 'cancelled' : ''}">
-              <td class="nowrap">${shortDate(s.booking_date)}</td><td class="mono">${esc(s.booking_ref)}</td>
+            const open = editable && s.entered_by;
+            return `<tr class="${s.is_cancelled ? 'cancelled' : ''}${open ? ' clickable' : ''}" ${open ? `data-ref="${esc(s.booking_ref)}" tabindex="0" title="Change or delete"` : ''}>
+              <td class="nowrap">${shortDate(s.booking_date)}</td><td class="mono">${esc(s.booking_ref)}${s.entered_by ? ' <span class="tag-main">Manual</span>' : ''}</td>
               <td class="opt nowrap">${esc(brandLabel(s.brand))}</td><td class="opt">${esc(s.vehicle ?? '–')}</td>
               <td class="opt nowrap">${shortDate(s.pickup_date)}${s.rental_days ? ` <span class="muted">· ${s.rental_days}d</span>` : ''}</td>
               <td>${people.get(codeKey(s.affiliate_code)) ? `${esc(people.get(codeKey(s.affiliate_code)).name)}${p ? ` <span class="muted">· ${esc(p.name)}</span>` : ''}` : p ? esc(p.name) : s.affiliate_code ? esc(s.affiliate_code) : '<span class="muted">Direct</span>'}</td>
@@ -172,6 +191,11 @@ export async function render(page, ctx) {
 
   revenueChart(body.querySelector('#salesChart'), revenueSeries(sales, v.range.from, v.range.to, v.granularity, cur), { currency: cur, granularity: v.granularity });
   converter(body.querySelector('#converter'));
+  body.querySelectorAll('tr[data-ref]').forEach((tr) => {
+    const open = () => saleModal(sales.find((s) => s.booking_ref === tr.dataset.ref), rerender);
+    tr.addEventListener('click', open);
+    tr.addEventListener('keydown', (e) => e.key === 'Enter' && open());
+  });
   body.querySelector('[data-all]')?.addEventListener('click', () => {
     v.showAll = !v.showAll;
     rerender();
