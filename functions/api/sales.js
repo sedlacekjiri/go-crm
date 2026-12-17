@@ -1,6 +1,8 @@
 // /api/sales — bookings imported from Caren, and sales entered by hand.
 //   GET    ?from=YYYY-MM-DD&to=YYYY-MM-DD   bookings in the period (everyone with Sales access)
-//   POST   { rows: [...] }                  import: insert or update by booking number.
+//   POST   { rows: [...], replace? }        import: insert or update by booking number. `replace`
+//                                           { from, to, prefixes } first clears an earlier affiliate
+//                                           report import (booking numbers CA-…) for that period.
 //                                           The page converts amounts to EUR/ISK before sending.
 //   PUT    { sale: {...}, original_ref? }   add one sale by hand, or change one that was added by hand
 //   DELETE ?ref=…                           delete a sale that was added by hand
@@ -69,9 +71,23 @@ export async function onRequestPost({ request, env }) {
       )
     );
   }
+  // An affiliate report import replaces what an earlier import of the same report made for
+  // these affiliates in this period, so a cancelled order disappears instead of staying counted.
+  const r = b.replace;
+  let cleared = 0;
+  if (r) {
+    const prefixes = Array.isArray(r.prefixes) ? r.prefixes.filter((p) => typeof p === 'string' && /^CA-[A-Z0-9]{1,40}-$/.test(p)) : [];
+    if (!isDate(r.from) || !isDate(r.to) || !prefixes.length || prefixes.length > 500) return bad('Invalid replace');
+    cleared = prefixes.length;
+    statements.unshift(
+      ...prefixes.map((p) =>
+        env.DB.prepare('DELETE FROM sales WHERE booking_ref LIKE ? AND booking_date >= ? AND booking_date <= ? AND entered_by IS NULL').bind(`${p}%`, r.from, r.to)
+      )
+    );
+  }
   // D1 batches are transactions; keep them reasonably small.
   for (let i = 0; i < statements.length; i += 100) await env.DB.batch(statements.slice(i, i + 100));
-  return json({ imported: statements.length, skipped: b.rows.length - statements.length });
+  return json({ imported: statements.length - cleared, skipped: b.rows.length - (statements.length - cleared) });
 }
 
 const CURRENCIES = ['EUR', 'ISK', 'USD', 'GBP'];

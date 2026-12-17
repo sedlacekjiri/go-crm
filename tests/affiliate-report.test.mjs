@@ -1,0 +1,49 @@
+// Caren's affiliate report (Reports → Affiliates): totals per affiliate and day become sales.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { isAffiliateReport, parseAffiliateReport, reportKey } from '../public/js/lib.js';
+
+const HEAD = ['Affiliate', 'Date', 'All Order', 'Total Days', 'Avg Days', 'Order EUR', 'Days EUR', 'Avg Days EUR', 'Amount EUR', 'Average EUR', 'Order ISK', 'Days ISK', 'Avg Days ISK', 'Amount ISK', 'Average ISK'];
+const row = (values) => Object.fromEntries(HEAD.map((h, i) => [h, values[i] ?? '0']));
+const day = [
+  row(['Hotel Klettur', '15.12.2026']),
+  row(['Hotel Klettur', '16.12.2026', '1', '2', '2', '1', '2', '2', '260', '260']),
+  row(['Hotel Lotus', '6.12.2026', '1', '6', '6', '0', '0', '0', '0', '0', '1', '6', '6', '73399', '73399']),
+  row(['Hotel Lotus', '7.12.2026', '3', '10', '3,33', '3', '10', '3,33', '1000', '333,33']),
+  row(['Hotel Lotus', '31.12.2026']),
+];
+
+describe('affiliate report', () => {
+  it('is recognised by its columns, and the totals-only report is not', () => {
+    assert.ok(isAffiliateReport(HEAD));
+    assert.ok(!isAffiliateReport(HEAD.slice(1)));
+    assert.ok(!isAffiliateReport(['Booking number', 'Date', 'Total']));
+  });
+  it('makes one sale per order, in its own currency, on that day', () => {
+    const { sales, errors, from, to, prefixes } = parseAffiliateReport(day, { brand: 'camper', codeFor: (n) => (n === 'Hotel Lotus' ? 'LOTUS' : n) });
+    assert.deepEqual(errors, []);
+    assert.equal(from, '2026-12-06');
+    assert.equal(to, '2026-12-31');
+    assert.deepEqual(prefixes, ['CA-HOTELKLETTUR-', 'CA-HOTELLOTUS-']);
+    assert.equal(sales.length, 5);
+    const klettur = sales.find((s) => s.booking_ref === 'CA-HOTELKLETTUR-20261216-EUR1');
+    assert.deepEqual([klettur.booking_date, klettur.amount, klettur.currency, klettur.rental_days, klettur.brand, klettur.affiliate_code], ['2026-12-16', 260, 'EUR', 2, 'camper', 'Hotel Klettur']);
+    const isk = sales.find((s) => s.currency === 'ISK');
+    assert.deepEqual([isk.booking_ref, isk.amount, isk.affiliate_code], ['CA-HOTELLOTUS-20261206-ISK1', 73399, 'LOTUS']);
+  });
+  it('splits a day with several orders and keeps the total exact', () => {
+    const three = parseAffiliateReport(day).sales.filter((s) => s.booking_date === '2026-12-07');
+    assert.deepEqual(three.map((s) => s.booking_ref), ['CA-HOTELLOTUS-20261207-EUR1', 'CA-HOTELLOTUS-20261207-EUR2', 'CA-HOTELLOTUS-20261207-EUR3']);
+    assert.equal(Math.round(three.reduce((t, s) => t + s.amount, 0) * 100) / 100, 1000);
+    assert.deepEqual(three.map((s) => s.rental_days), [3, 3, 3]);
+  });
+  it('reads decimal commas and reports a broken date', () => {
+    const { sales, errors } = parseAffiliateReport([row(['X', '1.12.2026', '1', '1', '1', '1', '1', '1', '1234,5']), row(['X', 'Hotel Klettur', '1'])]);
+    assert.equal(sales[0].amount, 1234.5);
+    assert.equal(errors.length, 1);
+  });
+  it('makes safe, stable keys from names', () => {
+    assert.equal(reportKey('Hótel Klettur / Ásbrú!'), 'HTELKLETTURSBR');
+    assert.equal(reportKey(''), 'NONAME');
+  });
+});
