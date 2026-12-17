@@ -1592,3 +1592,21 @@ export function directionsUrl(stops, origin = null) {
   const before = stops.slice(0, -1).slice(0, 9);
   return `https://www.google.com/maps/dir/?api=1${origin ? `&origin=${encodeURIComponent(`${origin}, Iceland`)}` : ''}&destination=${at(stops[stops.length - 1])}${before.length ? `&waypoints=${before.map(at).join('%7C')}` : ''}`;
 }
+
+// ── Phone widget ───────────────────────────────────────────────
+// Only totals: no hotel, person, customer or booking. The widget's address needs no password,
+// so this is everything anyone with it can learn. Same rules as Home (partner = known code or name).
+export function widgetNumbers(sales, partners, affiliates, t = today()) {
+  const byCode = partnerByCode(partners, affiliates);
+  const from30 = shiftDate(t, -29);
+  const in30 = (s) => s.booking_date >= from30 && s.booking_date <= t;
+  const partner = sales.filter((s) => isPartnerSale(s, byCode));
+  const sum = (list, cur) => Math.round(totals(list, cur).revenue);
+  const weeks = revenueSeries(partner, shiftDate(t, -7 * 12 + 1), t, 'week', 'EUR').slice(-12).map((w) => ({ week: w.key, eur: Math.round(w.car + w.camper) }));
+  return {
+    date: t,
+    partner30: { eur: sum(partner.filter(in30), 'EUR'), isk: sum(partner.filter(in30), 'ISK'), bookings: totals(partner.filter(in30), 'EUR').bookings },
+    all30: { eur: sum(sales.filter(in30), 'EUR'), isk: sum(sales.filter(in30), 'ISK'), bookings: totals(sales.filter(in30), 'EUR').bookings },
+    weeks,
+  };
+}
