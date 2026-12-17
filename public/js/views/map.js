@@ -45,6 +45,7 @@ const TYPE_PATHS = {
   guesthouse: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
   hostel: '<path d="M6 10a6 6 0 0 1 12 0v10H6z"/><path d="M9.5 5.5V3h5v2.5M9 14h6v6H9z"/>',
   campsite: '<path d="M2 20h20M4.5 20 12 6l7.5 14M12 20l-3.5-6M12 20l3.5-6"/>',
+  airbnb: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l2 2M15 8l2 2"/>',
   ota: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   cafe: '<path d="M4 9h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8.5 3v3M12.5 3v3"/>',
   other: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',

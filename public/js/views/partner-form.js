@@ -1,7 +1,7 @@
 // Add / edit a partner – a step-by-step form in plain words:
 //   1 The place · 2 Who you talked to (new only) · 3 Where you are with them · 4 Partnership (only for partners)
 import { emptyBox, pageHeader } from '../components.js';
-import { AREAS, capacityOf, chainSuggestions, hasStars, INTEREST, OPEN_STAGES, PARTNER_TYPES, shiftDate, today } from '../lib.js';
+import { AREAS, capacityOf, chainSuggestions, hasStars, INTEREST, OPEN_STAGES, PARTNER_TYPES, shiftDate, today, typeWord } from '../lib.js';
 import { api, isAdmin, loadData, state } from '../store.js';
 import { sectionMenu, wireSections } from '../sections.js';
 import { esc, formData, options, toast } from '../util.js';
@@ -41,7 +41,7 @@ export function render(page, { params, query }) {
   let interest = p.interest ?? null;
   let stars = p.stars ?? null;
 
-  const typeLabel = () => PARTNER_TYPES.find((t) => t.value === type)?.singular.toLowerCase() ?? 'place';
+  const typeLabel = () => typeWord(PARTNER_TYPES.find((t) => t.value === type)) ?? 'place';
 
   page.innerHTML = `
     <a class="back" href="${editing ? `#/partner/${p.id}` : `#/partners?type=${p.type}`}">← Back</a>
@@ -155,7 +155,7 @@ export function render(page, { params, query }) {
     if (cap) {
       page.querySelector('[data-capacity-label]').textContent = `Number of ${cap}`;
       page.querySelector('[data-capacity-hint]').textContent =
-        cap === 'pitches' ? 'More pitches = more campers & road-trippers.' : cap === 'beds' ? 'Busy hostels = lots of young travellers renting together.' : 'Bigger hotels = more guests who need a car.';
+        cap === 'pitches' ? 'More pitches = more campers & road-trippers.' : cap === 'apartments' ? 'Listings this host runs – more apartments = more guests asking how to get around.' : cap === 'beds' ? 'Busy hostels = lots of young travellers renting together.' : 'Bigger hotels = more guests who need a car.';
     }
     show('[data-open-only]', OPEN_STAGES.includes(stage));
     show('[data-declined-only]', stage === 'declined' || stage === 'on_hold');

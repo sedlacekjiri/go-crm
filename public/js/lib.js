@@ -8,6 +8,7 @@ export const PARTNER_TYPES = [
   { value: 'guesthouse', label: 'Guesthouses', singular: 'Guesthouse', capacity: 'rooms', stars: true },
   { value: 'hostel', label: 'Hostels', singular: 'Hostel', capacity: 'beds' },
   { value: 'campsite', label: 'Campsites', singular: 'Campsite', capacity: 'pitches' },
+  { value: 'airbnb', label: 'Airbnb', singular: 'Airbnb host', capacity: 'apartments' },
   { value: 'ota', label: 'OTA', singular: 'OTA' },
   { value: 'cafe', label: 'Cafés', singular: 'Café' },
   { value: 'other', label: 'Other', singular: 'Other' },
@@ -229,6 +230,8 @@ export function chainSuggestions(partners) {
 }
 
 export const typeLabel = (t) => find(PARTNER_TYPES, t)?.singular ?? t;
+// "Hotel" → "hotel" mid-sentence; names like Airbnb keep their capital.
+export const typeWord = (t) => (t?.value === 'airbnb' ? t.singular : t?.singular.toLowerCase());
 export const capacityOf = (t) => find(PARTNER_TYPES, t)?.capacity ?? null;
 export const hasStars = (t) => !!find(PARTNER_TYPES, t)?.stars;
 // "99 rooms" / "40 beds" / "120 pitches" (the size field is stored as `rooms`).

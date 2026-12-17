@@ -101,3 +101,13 @@ describe('hotels matched by a loosely equal name', () => {
     assert.equal(revenueByPartner(sales.slice(0, 1), partners, 'EUR', affiliates)[0].partner.id, 'k');
   });
 });
+
+describe('Airbnb hosts', () => {
+  it('are a partner type the server accepts, sized in apartments', async () => {
+    const { PARTNER_TYPES, capacityOf } = await import('../public/js/lib.js');
+    const { TYPES } = await import('../functions/_lib/partners.js');
+    assert.ok(PARTNER_TYPES.some((t) => t.value === 'airbnb'));
+    assert.ok(TYPES.includes('airbnb'));
+    assert.equal(capacityOf('airbnb'), 'apartments');
+  });
+});

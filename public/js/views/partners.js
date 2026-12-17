@@ -1,6 +1,6 @@
 // Partner list with type tabs (or all types at once), search, area / stage filters and bulk add.
 import { emptyBox, followUpPill, interestBadge, pageHeader, stageBadge } from '../components.js';
-import { AREAS, capacityText, chainCounts, chainSuggestions, FLYERS, flyerKey, INTEREST, PARTNER_TYPES, STAGES, today, typeLabel, visitStats } from '../lib.js';
+import { AREAS, capacityText, chainCounts, chainSuggestions, FLYERS, flyerKey, INTEREST, PARTNER_TYPES, STAGES, today, typeLabel, typeWord, visitStats } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
 import { renderOverview } from './affiliates.js';
 import { esc, formData, openModal, options, shortDate, toast } from '../util.js';
@@ -40,8 +40,8 @@ export function render(page, { query, refresh, isCurrent }) {
   page.innerHTML = `
     ${pageHeader(
       'Partners',
-      'Hotels, guesthouses, hostels, campsites, OTAs and cafés',
-      isAdmin() ? `<button class="btn secondary" data-select-mode>${selecting ? 'Done selecting' : 'Select'}</button><button class="btn secondary" data-bulk>Add many at once</button><a class="btn" href="#/partners/new${all ? '' : `?type=${type}`}">+ Add ${all ? 'partner' : esc(typeInfo.singular.toLowerCase())}</a>` : ''
+      'Hotels, guesthouses, hostels, campsites, Airbnb hosts, OTAs and cafés',
+      isAdmin() ? `<button class="btn secondary" data-select-mode>${selecting ? 'Done selecting' : 'Select'}</button><button class="btn secondary" data-bulk>Add many at once</button><a class="btn" href="#/partners/new${all ? '' : `?type=${type}`}">+ Add ${all ? 'partner' : esc(typeWord(typeInfo))}</a>` : ''
     )}
     ${tabs}
     <div class="toolbar">
