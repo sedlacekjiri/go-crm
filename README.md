@@ -72,7 +72,8 @@ Each check returns up to 5 reviews; the CRM keeps every review it has seen, so t
 has totals per affiliate and day, not bookings, so the CRM reads its *Day* sheet and makes one sale per
 order (booking numbers `CA-AFFILIATE-YYYYMMDD-EUR1`). Choose the brand on the import page. Importing
 the same period again replaces those sales, so changes in Caren come through. An affiliate is linked to
-the hotel or front-line person with the same name in the CRM, or by its name as affiliate code.
+the hotel or front-line person with the same name in the CRM. A hotel's name works like a code everywhere
+(Home, Sales, partner pages), so report sales count as partner revenue without setting a code.
 
 Set each partner's **Affiliate code** exactly as it appears in the export (case doesn't matter).
 Codes that don't belong to any partner are still imported and listed under *Sales → By source*.

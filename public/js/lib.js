@@ -596,12 +596,15 @@ export function totals(sales, cur) {
 
 export const codeKey = (code) => String(code ?? '').trim().toLowerCase();
 
-// Code → hotel. Front-line people's codes count for their hotel too.
+// Code → hotel. Front-line people's codes count for their hotel too, and so does the hotel's name.
 export function partnerByCode(partners, affiliates = []) {
   const map = new Map();
   const byId = new Map(partners.map((p) => [p.id, p]));
   for (const p of partners) if (p.affiliate_code && p.affiliate_code.trim()) map.set(codeKey(p.affiliate_code), p);
   for (const a of affiliates) if (a.code && byId.has(a.partner_id)) map.set(codeKey(a.code), byId.get(a.partner_id));
+  // Caren's affiliate report names the hotel instead of giving its code: the name counts too,
+  // unless it is already someone's code.
+  for (const p of partners) if (p.name?.trim() && !map.has(codeKey(p.name))) map.set(codeKey(p.name), p);
   return map;
 }
 
