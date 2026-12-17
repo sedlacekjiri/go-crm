@@ -1,7 +1,11 @@
-// /api/sales — bookings imported from Caren.
-//   GET  ?from=YYYY-MM-DD&to=YYYY-MM-DD   bookings in the period (everyone who is logged in)
-//   POST { rows: [...] }                  import: insert or update by booking number (admin only).
-//                                         The page converts amounts to EUR/ISK before sending.
+// /api/sales — bookings imported from Caren, and sales entered by hand.
+//   GET    ?from=YYYY-MM-DD&to=YYYY-MM-DD   bookings in the period (everyone with Sales access)
+//   POST   { rows: [...] }                  import: insert or update by booking number.
+//                                           The page converts amounts to EUR/ISK before sending.
+//   PUT    { sale: {...}, original_ref? }   add one sale by hand, or change one that was added by hand
+//   DELETE ?ref=…                           delete a sale that was added by hand
+// A Caren import of the same booking number replaces a hand-entered sale (it stops being manual),
+// so entering the Caren number by hand never counts a booking twice.
 
 import { authorize, bad, isDate, json, now, readJson, str } from '../_lib/db.js';
 
@@ -16,7 +20,7 @@ export async function onRequestGet({ request, env }) {
   const to = url.searchParams.get('to');
   if (!isDate(from) || !isDate(to)) return bad('from and to (YYYY-MM-DD) are required');
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM sales WHERE booking_date >= ? AND booking_date <= ? ORDER BY booking_date DESC, booking_ref`
+    `SELECT ${COLUMNS}, entered_by, customer, note FROM sales WHERE booking_date >= ? AND booking_date <= ? ORDER BY booking_date DESC, booking_ref`
   )
     .bind(from, to)
     .all();
@@ -43,7 +47,7 @@ export async function onRequestPost({ request, env }) {
          ON CONFLICT(booking_ref) DO UPDATE SET ${COLUMNS.split(', ')
            .filter((c) => c !== 'booking_ref')
            .map((c) => `${c} = excluded.${c}`)
-           .join(', ')}`
+           .join(', ')}, entered_by = NULL`
       ).bind(
         ref,
         r.booking_date,
@@ -68,4 +72,91 @@ export async function onRequestPost({ request, env }) {
   // D1 batches are transactions; keep them reasonably small.
   for (let i = 0; i < statements.length; i += 100) await env.DB.batch(statements.slice(i, i + 100));
   return json({ imported: statements.length, skipped: b.rows.length - statements.length });
+}
+
+const CURRENCIES = ['EUR', 'ISK', 'USD', 'GBP'];
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// A new booking number for a sale without one: M-YYMMDD-XXXX.
+const manualRef = (date) =>
+  `M-${date.slice(2).replace(/-/g, '')}-${[...crypto.getRandomValues(new Uint8Array(4))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('')}`;
+
+// Checks one hand-entered sale. Returns the row to store, or an error message.
+export function cleanManualSale(b) {
+  if (!b || typeof b !== 'object') return 'Invalid request';
+  if (!isDate(b.booking_date)) return 'Booking date is required';
+  if (b.booking_date > new Date().toISOString().slice(0, 10)) return 'The booking date can’t be in the future';
+  if (b.brand !== 'car' && b.brand !== 'camper') return 'Choose Go Car Rentals or Go Campers';
+  const amount = Number(b.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return 'Enter the amount';
+  const currency = CURRENCIES.includes(b.currency) ? b.currency : null;
+  if (!currency) return 'Unknown currency';
+  const eur = Number(b.amount_eur), isk = Number(b.amount_isk), fx = Number(b.fx_eur_isk);
+  if (!(eur > 0) || !(isk > 0) || !(fx > 0)) return 'The amount could not be converted – try again';
+  const pickup = isDate(b.pickup_date) ? b.pickup_date : null;
+  const ret = isDate(b.return_date) ? b.return_date : null;
+  if (pickup && ret && ret < pickup) return 'Return is before pickup';
+  const days = pickup && ret ? Math.max(1, Math.round((Date.parse(ret) - Date.parse(pickup)) / 86400000)) : null;
+  return {
+    booking_ref: str(b.booking_ref, 100),
+    booking_date: b.booking_date,
+    pickup_date: pickup,
+    return_date: ret,
+    brand: b.brand,
+    vehicle: str(b.vehicle, 200),
+    rental_days: days,
+    amount: round2(amount),
+    currency,
+    amount_eur: round2(eur),
+    amount_isk: Math.round(isk),
+    fx_eur_isk: fx,
+    affiliate_code: str(b.affiliate_code, 100),
+    status: b.is_cancelled ? 'Cancelled' : 'Confirmed',
+    is_cancelled: b.is_cancelled ? 1 : 0,
+    customer_country: str(b.customer_country, 100),
+    customer: str(b.customer, 200),
+    note: str(b.note, 2000),
+  };
+}
+
+const MANUAL = [...COLUMNS.split(', '), 'entered_by', 'customer', 'note'];
+
+export async function onRequestPut({ request, env }) {
+  const auth = await authorize(request, env, { write: true, section: 'sales' });
+  if (auth instanceof Response) return auth;
+  const b = await readJson(request);
+  const sale = cleanManualSale(b?.sale);
+  if (typeof sale === 'string') return bad(sale);
+  const original = str(b.original_ref, 100);
+  if (original) {
+    const old = await env.DB.prepare('SELECT entered_by FROM sales WHERE booking_ref = ?').bind(original).first();
+    if (!old) return bad('This sale no longer exists', 404);
+    if (!old.entered_by) return bad('Sales imported from Caren can’t be changed here', 403);
+  }
+  sale.booking_ref ||= original || manualRef(sale.booking_date);
+  if (sale.booking_ref !== original) {
+    const taken = await env.DB.prepare('SELECT entered_by FROM sales WHERE booking_ref = ?').bind(sale.booking_ref).first();
+    if (taken) return bad(taken.entered_by ? `Booking ${sale.booking_ref} is already in the CRM` : `Booking ${sale.booking_ref} is already imported from Caren`, 409);
+  }
+  const row = { ...sale, entered_by: auth.user.id, imported_at: now() };
+  if (original) {
+    await env.DB.prepare(`UPDATE sales SET ${MANUAL.map((c) => `${c} = ?`).join(', ')} WHERE booking_ref = ? AND entered_by IS NOT NULL`)
+      .bind(...MANUAL.map((c) => row[c]), original)
+      .run();
+  } else {
+    await env.DB.prepare(`INSERT INTO sales (${MANUAL.join(', ')}) VALUES (${MANUAL.map(() => '?').join(', ')})`)
+      .bind(...MANUAL.map((c) => row[c]))
+      .run();
+  }
+  return json(row);
+}
+
+export async function onRequestDelete({ request, env }) {
+  const auth = await authorize(request, env, { write: true, section: 'sales' });
+  if (auth instanceof Response) return auth;
+  const ref = str(new URL(request.url).searchParams.get('ref'), 100);
+  if (!ref) return bad('ref is required');
+  const { meta } = await env.DB.prepare('DELETE FROM sales WHERE booking_ref = ? AND entered_by IS NOT NULL').bind(ref).run();
+  if (!meta.changes) return bad('Only sales added by hand can be deleted', 403);
+  return json({ deleted: ref });
 }

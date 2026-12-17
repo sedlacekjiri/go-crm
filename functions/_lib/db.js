@@ -569,6 +569,10 @@ const MIGRATIONS = [
   `ALTER TABLE partners ADD COLUMN lng REAL`,
   `ALTER TABLE partners ADD COLUMN geo_status TEXT`,
   `ALTER TABLE posts ADD COLUMN published_by TEXT`, // who marked it published
+  // Sales entered by hand (null = imported from Caren), with who entered them and a few extras.
+  `ALTER TABLE sales ADD COLUMN entered_by TEXT`,
+  `ALTER TABLE sales ADD COLUMN customer TEXT`,
+  `ALTER TABLE sales ADD COLUMN note TEXT`,
 ];
 
 let schemaReady = false;
