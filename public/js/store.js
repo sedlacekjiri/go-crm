@@ -118,11 +118,16 @@ export async function loadData() {
 }
 
 // Sales are loaded per period and cached until the next import.
+// Kept 2 minutes, so bookings imported on another device (or by someone else) show up without a reload.
 const salesCache = new Map();
+const SALES_TTL = 2 * 60 * 1000;
 export async function loadSales(from, to) {
   const key = `${from}|${to}`;
-  if (!salesCache.has(key)) salesCache.set(key, api(`/api/sales?from=${from}&to=${to}`).catch((e) => (salesCache.delete(key), Promise.reject(e))));
-  return salesCache.get(key);
+  const hit = salesCache.get(key);
+  if (hit && Date.now() - hit.at < SALES_TTL) return hit.request;
+  const request = api(`/api/sales?from=${from}&to=${to}`).catch((e) => (salesCache.delete(key), Promise.reject(e)));
+  salesCache.set(key, { at: Date.now(), request });
+  return request;
 }
 export const clearSalesCache = () => salesCache.clear();
 
