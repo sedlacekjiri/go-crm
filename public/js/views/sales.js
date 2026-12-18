@@ -40,6 +40,8 @@ const v = { preset: '30d', range: presetRange('30d'), granularity: 'day', brand:
 
 export async function render(page, ctx) {
   const cur = currency.value;
+  // "Last 30 days" etc. end today, also in a tab that was opened yesterday.
+  if (v.preset !== 'custom') v.range = presetRange(v.preset);
   page.innerHTML = `
     ${pageHeader(
       'Sales',
