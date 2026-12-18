@@ -213,7 +213,9 @@ function previewCard(parsed, missing) {
     <p class="muted small" style="margin-top:6px">First 8 rows. Amounts are converted to EUR and ISK with the ECB rate of each booking date.</p>
     ${
       result
-        ? `<div class="banner" style="margin:14px 0 0;background:var(--good-soft);color:var(--good);border-color:transparent">✓ Imported ${result.count} bookings (${shortDate(result.from)} – ${shortDate(result.to)}). <a class="link-btn" href="#/sales">Open sales →</a></div>`
+        ? `<div class="banner" style="margin:14px 0 0;background:var(--good-soft);color:var(--good);border-color:transparent">✓ Imported ${result.count} bookings (${shortDate(result.from)} – ${shortDate(result.to)}).${
+            result.replaced ? (result.report ? ` ${result.replaced} estimated ${result.replaced === 1 ? 'row was' : 'rows were'} left out: the real bookings of that hotel and day are already in.` : ` They replace ${result.replaced} estimated ${result.replaced === 1 ? 'row' : 'rows'} from the affiliate report.`) : ''
+          } <a class="link-btn" href="#/sales">Open sales →</a></div>`
         : `<button class="btn" style="margin-top:14px" data-import ${sales.length || (sheet.report && parsed.from) ? '' : 'disabled'}>Import ${sales.length} bookings</button>`
     }
   </section>`;
@@ -229,15 +231,18 @@ async function runImport(button, parsed, page, ctx) {
     // A report period without orders still clears what an earlier import put there.
     const rates = sales.length ? await fetchDailyRates(dates[0], dates.at(-1), [...new Set(sales.map((s) => s.currency))]) : {};
     const rows = sales.map((s) => ({ ...s, ...convert(s.amount, s.currency, s.booking_date, rates) }));
+    let replaced = 0;
     for (let i = 0; i < Math.max(rows.length, replace ? 1 : 0); i += 500) {
       button.textContent = `Importing… ${Math.min(i + 500, rows.length)} / ${rows.length}`;
-      await api('/api/sales', { method: 'POST', body: { rows: rows.slice(i, i + 500), ...(i === 0 ? { replace } : {}) } });
+      const res = await api('/api/sales', { method: 'POST', body: { rows: rows.slice(i, i + 500), ...(i === 0 ? { replace } : {}) } });
+      replaced += res?.estimates_replaced ?? 0;
     }
     if (!sheet.report) storage.set(mappingKey(sheet.headers), JSON.stringify({ mapping, opts }));
     clearSalesCache();
     await loadData();
-    result = { count: rows.length, from: dates[0] ?? parsed.from, to: dates.at(-1) ?? parsed.to };
-    toast(`Imported ${rows.length} bookings`);
+    const added = sheet.report ? rows.length - replaced : rows.length;
+    result = { count: added, replaced, report: !!sheet.report, from: dates[0] ?? parsed.from, to: dates.at(-1) ?? parsed.to };
+    toast(`Imported ${added} bookings`);
     render(page, ctx);
   } catch (err) {
     toast(err.message, 'error');

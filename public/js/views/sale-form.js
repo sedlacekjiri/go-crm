@@ -122,7 +122,7 @@ export function saleModal(sale, onSaved) {
       const saved = await api('/api/sales', { method: 'PUT', body: { sale: body, original_ref: editing ? s.booking_ref : undefined } });
       clearSalesCache();
       m.close();
-      toast(editing ? 'Sale saved' : `Sale ${saved.booking_ref} added`);
+      toast((editing ? 'Sale saved' : `Sale ${saved.booking_ref} added`) + (saved.estimates_replaced ? ` · replaces ${saved.estimates_replaced} estimated ${saved.estimates_replaced === 1 ? 'row' : 'rows'} from the affiliate report` : ''));
       onSaved(saved);
     } catch (err) {
       toast(err.message, 'error');

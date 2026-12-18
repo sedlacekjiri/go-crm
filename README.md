@@ -78,6 +78,11 @@ the hotel or front-line person with the same name in the CRM. A hotel's name wor
 guesthouse are ignored), but only when exactly one hotel fits. Sales whose code or name no partner has are listed on Home
 under Top partners as "Not linked to a partner", with a link to add the hotel.
 
+The affiliate report has only a total per hotel and day, so its rows (booking numbers `CA-…`) are estimates: a day
+with 2 orders and €532 becomes 2 × €266. Real bookings of the same hotel on the same day – from Caren's bookings export,
+or entered by hand – replace those estimates, whichever is imported first, so nothing is counted twice. Cancelled
+bookings don't replace anything.
+
 Set each partner's **Affiliate code** exactly as it appears in the export (case doesn't matter).
 Codes that don't belong to any partner are still imported and listed under *Sales → By source*.
 Amounts are converted to EUR and ISK with the ECB rate of the booking date
