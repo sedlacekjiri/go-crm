@@ -10,6 +10,7 @@
 // so entering the Caren number by hand never counts a booking twice.
 
 import { authorize, bad, isDate, json, now, readJson, str } from '../_lib/db.js';
+import { settleEstimates } from '../../public/js/lib.js';
 
 const COLUMNS =
   'booking_ref, booking_date, pickup_date, return_date, brand, vehicle, rental_days, amount, currency, amount_eur, amount_isk, fx_eur_isk, affiliate_code, status, is_cancelled, customer_country, imported_at';
@@ -40,9 +41,11 @@ export async function onRequestPost({ request, env }) {
 
   const t = now();
   const statements = [];
+  // Real bookings replace the affiliate report's estimates for the same hotel and day.
+  const { drop, skip } = await estimatesToSettle(env, b.rows);
   for (const r of b.rows) {
     const ref = str(r.booking_ref, 100);
-    if (!ref || !isDate(r.booking_date)) continue;
+    if (!ref || !isDate(r.booking_date) || skip.has(ref)) continue;
     statements.push(
       env.DB.prepare(
         `INSERT INTO sales (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -85,9 +88,28 @@ export async function onRequestPost({ request, env }) {
       )
     );
   }
+  const imported = statements.length - cleared;
+  // After the replace, so an estimate that it would put back stays out too.
+  for (const ref of drop) statements.push(env.DB.prepare("DELETE FROM sales WHERE booking_ref = ? AND booking_ref LIKE 'CA-%' AND entered_by IS NULL").bind(ref));
   // D1 batches are transactions; keep them reasonably small.
   for (let i = 0; i < statements.length; i += 100) await env.DB.batch(statements.slice(i, i + 100));
-  return json({ imported: statements.length - cleared, skipped: b.rows.length - (statements.length - cleared) });
+  return json({ imported, skipped: b.rows.length - imported, estimates_replaced: skip.size || drop.size });
+}
+
+async function estimatesToSettle(env, rows) {
+  const dates = rows.map((r) => r.booking_date).filter(isDate).sort();
+  if (!dates.length) return { drop: new Set(), skip: new Set() };
+  const [existing, partners, affiliates] = await Promise.all([
+    env.DB.prepare('SELECT booking_ref, booking_date, affiliate_code, is_cancelled, entered_by FROM sales WHERE booking_date >= ? AND booking_date <= ?').bind(dates[0], dates.at(-1)).all(),
+    env.DB.prepare('SELECT id, name, affiliate_code FROM partners').all(),
+    env.DB.prepare('SELECT partner_id, code FROM affiliates').all(),
+  ]);
+  const incoming = rows.map((r) => ({ booking_ref: str(r.booking_ref, 100), booking_date: r.booking_date, affiliate_code: str(r.affiliate_code, 100), is_cancelled: !!r.is_cancelled }));
+  const refs = new Set(incoming.map((r) => r.booking_ref));
+  // A row that this import rewrites counts as it is in the import.
+  const before = existing.results.filter((s) => !refs.has(s.booking_ref)).map((s) => ({ ...s, is_cancelled: !!s.is_cancelled }));
+  const { drop, skip } = settleEstimates(before, incoming, partners.results, affiliates.results);
+  return { drop: new Set(drop), skip: new Set(skip) };
 }
 
 const CURRENCIES = ['EUR', 'ISK', 'USD', 'GBP'];
@@ -164,7 +186,10 @@ export async function onRequestPut({ request, env }) {
       .bind(...MANUAL.map((c) => row[c]))
       .run();
   }
-  return json(row);
+  // A real booking entered by hand replaces the affiliate report's estimates for that hotel and day.
+  const { drop } = await estimatesToSettle(env, [row]);
+  if (drop.size) await env.DB.batch([...drop].map((ref) => env.DB.prepare("DELETE FROM sales WHERE booking_ref = ? AND booking_ref LIKE 'CA-%' AND entered_by IS NULL").bind(ref)));
+  return json({ ...row, estimates_replaced: drop.size });
 }
 
 export async function onRequestDelete({ request, env }) {

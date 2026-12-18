@@ -1610,3 +1610,32 @@ export function widgetNumbers(sales, partners, affiliates, t = today()) {
     weeks,
   };
 }
+
+// ── Affiliate report estimates vs real bookings ────────────────
+// The affiliate report gives only a total per hotel and day, so its rows (CA-…) are estimates.
+// Real bookings (from the bookings export, or entered by hand) of the same hotel on the same day
+// replace them, whichever file comes first. Cancelled bookings don't count as real ones here.
+export const isEstimate = (s) => /^CA-/.test(s.booking_ref ?? '') && !s.entered_by;
+
+function hotelDay(s, byCode) {
+  const code = codeKey(s.affiliate_code);
+  if (!code) return null;
+  const p = byCode.get(code);
+  return `${s.booking_date}|${p ? `p:${p.id}` : `c:${code}`}`;
+}
+
+// existing: rows already in the CRM on the dates involved; incoming: the rows being imported.
+// Returns the refs of existing estimates to delete and the refs of incoming estimates to skip.
+export function settleEstimates(existing, incoming, partners, affiliates = []) {
+  const byCode = partnerByCode(partners, affiliates);
+  const realDays = new Set();
+  for (const s of [...existing, ...incoming]) if (!/^CA-/.test(s.booking_ref ?? '') && !s.is_cancelled) {
+    const k = hotelDay(s, byCode);
+    if (k) realDays.add(k);
+  }
+  const covered = (s) => realDays.has(hotelDay(s, byCode));
+  return {
+    drop: existing.filter((s) => isEstimate(s) && covered(s)).map((s) => s.booking_ref),
+    skip: incoming.filter((s) => /^CA-/.test(s.booking_ref ?? '') && covered(s)).map((s) => s.booking_ref),
+  };
+}
