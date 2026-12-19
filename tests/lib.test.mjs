@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   roomTotals,
+  zoneOf,
+  zoneStats,
   actuals,
   agenda,
   affiliateEarnings,
@@ -584,5 +586,28 @@ describe('room totals', () => {
       { type: 'hostel', stage: 'accepted', rooms: 80 },
     ]);
     assert.deepEqual(r, { all: 120, partners: 100, places: 3, partnerPlaces: 1, missing: 1 });
+  });
+});
+
+describe('Reykjavík area or outside', () => {
+  it('goes by the area, then the pin, then the post code', () => {
+    assert.equal(zoneOf({ area: 'Kópavogur' }), 'rvk');
+    assert.equal(zoneOf({ area: 'North Iceland', lat: 64.14, lng: -21.94 }), 'out');
+    assert.equal(zoneOf({ lat: 64.07, lng: -21.95 }), 'rvk'); // Hafnarfjörður
+    assert.equal(zoneOf({ lat: 65.68, lng: -18.09 }), 'out'); // Akureyri
+    assert.equal(zoneOf({ address: 'Laugavegur 1, 101 Reykjavík' }), 'rvk');
+    assert.equal(zoneOf({ address: 'Austurvegur 2, 800 Selfoss' }), 'out');
+    assert.equal(zoneOf({ address: 'Somewhere' }), null);
+  });
+  it('counts partners and rooms per zone', () => {
+    const [rvk, out, none] = zoneStats([
+      { type: 'hotel', area: '101 Miðborg (Downtown)', stage: 'accepted', rooms: 100 },
+      { type: 'hotel', area: 'South Iceland', stage: 'new', rooms: 40 },
+      { type: 'guesthouse', area: 'South Iceland', stage: 'accepted', rooms: 10 },
+      { type: 'cafe', stage: 'in_talks' },
+    ]);
+    assert.deepEqual([rvk.places, rvk.partners, rvk.rooms.all], [1, 1, 100]);
+    assert.deepEqual([out.places, out.partners, out.toVisit, out.rooms.all, out.rooms.partners], [2, 1, 1, 50, 10]);
+    assert.deepEqual([none.places, none.interested], [1, 1]);
   });
 });

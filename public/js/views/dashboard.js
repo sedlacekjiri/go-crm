@@ -9,6 +9,7 @@ import {
   marketingDeadlines,
   postWeekStats,
   roomTotals,
+  zoneStats,
   overdue,
   GOAL_METRICS,
   isPartnerSale,
@@ -68,6 +69,8 @@ export async function render(page, { isCurrent }) {
   const recent = state.activities.slice(0, 8);
   const maxStage = Math.max(1, ...STAGES.map((s) => count(s.value)));
   const rooms = roomTotals(state.partners);
+  const zones = zoneStats(state.partners);
+  const [rvk, out, unknown] = zones;
   const welcome = welcomeStats(state.partners, t);
   const lastWelcome = state.partners.filter((p) => p.welcome_sent).sort((a, b) => b.welcome_sent.localeCompare(a.welcome_sent)).slice(0, 5);
   const follows = nextFollowUps(state.partners);
@@ -77,7 +80,7 @@ export async function render(page, { isCurrent }) {
     <header class="top">
       <div>
         <h1 class="page-title">Góðan daginn</h1>
-        <p class="page-sub">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · Reykjavík partner network</p>
+        <p class="page-sub">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · Partner network in Reykjavík and around Iceland</p>
       </div>
       ${isAdmin() ? '<div class="controls"><a class="btn" href="#/partners/new">+ Add partner</a></div>' : ''}
     </header>
@@ -87,8 +90,25 @@ export async function render(page, { isCurrent }) {
       ${kpi('Partner revenue · 30 days', money(p30.revenue, cur), `${p30.bookings} bookings`)}
       ${kpi('Share of all sales · 30 days', pct(p30.revenue, all30.revenue), all30.revenue ? `of ${money(all30.revenue, cur)}` : 'no sales imported yet')}
       ${kpi(`Visits · ${monthLabel(month).split(' ')[0]}`, actual.visits, target.visits !== undefined ? `target ${num(target.visits)}` : 'visits + meetings')}
-      ${kpi('Hotel rooms', num(rooms.all), `<b>${num(rooms.partners)}</b> at partners${rooms.all ? ` · ${pct(rooms.partners, rooms.all)}` : ''}${rooms.missing ? `<br><a href="#/partners?type=hotel">${num(rooms.missing)} of ${num(rooms.places)} without a number</a>` : ''}`)}
+      ${kpi('Hotel rooms', num(rooms.all), `<b>${num(rooms.partners)}</b> at partners${rooms.all ? ` · ${pct(rooms.partners, rooms.all)}` : ''}<br>Reykjavík ${num(rvk.rooms.all)} · outside ${num(out.rooms.all)}${rooms.missing ? `<br><a href="#/partners?type=hotel">${num(rooms.missing)} of ${num(rooms.places)} without a number</a>` : ''}`)}
     </div>
+
+    <section class="card zones">
+      <div class="card-head"><h2>Reykjavík and outside</h2>${unknown.places ? `<a class="link-btn" href="#/partners?type=all&zone=none">${num(unknown.places)} without an area →</a>` : ''}</div>
+      <div class="zone-grid">${[rvk, out]
+        .map(
+          (z) => `<a class="zone-box zone-${z.zone}" href="#/partners?type=all&zone=${z.zone}">
+            <div class="zone-title"><b>${z.label}</b><span>${num(z.places)} places →</span></div>
+            <dl>
+              <div><dt>Partners</dt><dd class="num">${num(z.partners)}</dd></div>
+              <div><dt>Interested</dt><dd class="num">${num(z.interested)}</dd></div>
+              <div><dt>To visit</dt><dd class="num">${num(z.toVisit)}</dd></div>
+              <div><dt>Hotel rooms</dt><dd class="num">${num(z.rooms.all)}<small>${num(z.rooms.partners)} at partners</small></dd></div>
+            </dl>
+          </a>`
+        )
+        .join('')}</div>
+    </section>
 
     <div class="grid grid-side">
       <section class="card">

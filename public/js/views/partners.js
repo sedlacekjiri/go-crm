@@ -1,12 +1,12 @@
 // Partner list with type tabs (or all types at once), search, area / stage filters and bulk add.
 import { emptyBox, followUpPill, interestBadge, pageHeader, stageBadge } from '../components.js';
-import { AREAS, capacityText, chainCounts, chainSuggestions, FLYERS, flyerKey, INTEREST, PARTNER_TYPES, STAGES, today, typeLabel, typeWord, visitStats } from '../lib.js';
+import { AREA_GROUPS, capacityText, chainCounts, chainSuggestions, FLYERS, flyerKey, INTEREST, PARTNER_TYPES, STAGES, today, typeLabel, typeWord, visitStats, ZONES, zoneChip, zoneOf } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
 import { renderOverview } from './affiliates.js';
-import { esc, formData, openModal, options, shortDate, toast } from '../util.js';
+import { areaOptions, esc, formData, openModal, options, shortDate, toast } from '../util.js';
 
 // Filters survive navigating to a partner and back.
-const filters = { query: '', stage: '', area: '', chain: '', welcome: '', flyers: '', sort: 'name' };
+const filters = { query: '', zone: '', stage: '', area: '', chain: '', welcome: '', flyers: '', sort: 'name' };
 // Select mode: tick several partners and change them at once.
 let selecting = false;
 const selected = new Set();
@@ -16,6 +16,9 @@ export function render(page, { query, refresh, isCurrent }) {
   // Home links straight to e.g. “no welcome e-mail yet”.
   if (query.has('welcome')) filters.welcome = query.get('welcome');
   if (query.has('flyers')) filters.flyers = query.get('flyers');
+  if (query.has('zone')) filters.zone = query.get('zone');
+  // An area from the other zone doesn't apply.
+  if (filters.area && filters.zone && !AREA_GROUPS.find((g) => g.zone === filters.zone)?.areas.includes(filters.area)) filters.area = '';
   const all = query.get('type') === 'all';
   const type = PARTNER_TYPES.some((t) => t.value === query.get('type')) ? query.get('type') : 'hotel';
   const typeInfo = PARTNER_TYPES.find((t) => t.value === type);
@@ -46,7 +49,7 @@ export function render(page, { query, refresh, isCurrent }) {
     ${tabs}
     <div class="toolbar">
       <input class="input grow" type="search" placeholder="Search name, chain, address, code…" value="${esc(filters.query)}" data-f="query" />
-      <select class="input" data-f="area" aria-label="Area">${options(AREAS, filters.area, { empty: 'All areas' })}</select>
+      <select class="input" data-f="area" aria-label="Area">${areaOptions(filters.area, { empty: 'All areas', zone: ['rvk', 'out'].includes(filters.zone) ? filters.zone : undefined })}</select>
       ${(() => {
         const chains = chainCounts(state.partners.filter(ofType));
         if (!chains.length) return '';
@@ -84,11 +87,17 @@ export function render(page, { query, refresh, isCurrent }) {
         filters.sort
       )}</select>
     </div>
-    <div class="chips" style="margin-bottom:14px">${[{ value: '', label: 'All' }, ...STAGES]
+    <div class="seg zone-seg" data-zones>${[{ value: '', label: 'Everywhere', short: 'All' }, ...ZONES, ...(count((p) => ofType(p) && !zoneOf(p)) ? [{ value: 'none', label: 'No area yet', short: 'No area' }] : [])]
+      .map(
+        (z) =>
+          `<button type="button" data-zone="${z.value}" aria-pressed="${filters.zone === z.value}">${zoneChip(z)}<span class="count">${count((p) => ofType(p) && (!z.value || (zoneOf(p) ?? 'none') === z.value))}</span></button>`
+      )
+      .join('')}</div>
+    <div class="chips" data-stage-chips style="margin-bottom:14px">${[{ value: '', label: 'All' }, ...STAGES]
       .map(
         (s) =>
           `<button type="button" data-stage="${s.value}" aria-pressed="${filters.stage === s.value}">${s.label}${
-            s.value ? `<span class="count">${count((p) => ofType(p) && p.stage === s.value)}</span>` : ''
+            s.value ? `<span class="count">${count((p) => ofType(p) && inZone(p) && p.stage === s.value)}</span>` : ''
           }</button>`
       )
       .join('')}</div>
@@ -100,6 +109,7 @@ export function render(page, { query, refresh, isCurrent }) {
     const rows = state.partners.filter(
       (p) =>
         ofType(p) &&
+        inZone(p) &&
         (!filters.stage || p.stage === filters.stage) &&
         (!filters.area || p.area === filters.area) &&
         (!filters.chain || (filters.chain === '__none' ? !p.chain : p.chain === filters.chain)) &&
@@ -183,7 +193,13 @@ export function render(page, { query, refresh, isCurrent }) {
       drawList();
     })
   );
-  page.querySelector('.chips').addEventListener('click', (e) => {
+  page.querySelector('[data-zones]').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-zone]');
+    if (!b) return;
+    filters.zone = b.dataset.zone;
+    render(page, { query: new URLSearchParams(all ? 'type=all' : `type=${type}`), refresh, isCurrent });
+  });
+  page.querySelector('[data-stage-chips]').addEventListener('click', (e) => {
     const b = e.target.closest('[data-stage]');
     if (!b) return;
     filters.stage = b.dataset.stage;
@@ -192,6 +208,9 @@ export function render(page, { query, refresh, isCurrent }) {
   });
   page.querySelector('[data-bulk]')?.addEventListener('click', () => bulkAdd(type, refresh));
 }
+
+// Zone filter: '' everywhere, 'rvk', 'out' or 'none' (no area and no way to tell).
+const inZone = (p) => !filters.zone || (zoneOf(p) ?? 'none') === filters.zone;
 
 // Flyers filter: 'any', 'none' or one size.
 const hasFlyers = (p, f) => (f === 'none' ? !FLYERS.some((size) => p[flyerKey(size)]) : f === 'any' ? FLYERS.some((size) => p[flyerKey(size)]) : !!p[flyerKey(f)]);
@@ -283,7 +302,7 @@ function bulkAdd(type, refresh) {
       <label class="field"><span>Names – one per line</span><textarea class="input" name="names" rows="8" placeholder="Hotel Borg&#10;CenterHotel Plaza&#10;KEX Hostel"></textarea><small data-hint></small></label>
       <div class="form-grid">
         <label class="field"><span>Type</span><select class="input" name="type">${options(PARTNER_TYPES.map((t) => ({ value: t.value, label: t.singular })), type)}</select></label>
-        <label class="field"><span>Area (optional)</span><select class="input" name="area">${options(AREAS, '', { empty: '–' })}</select></label>
+        <label class="field"><span>Area (optional)</span><select class="input" name="area">${areaOptions('', { empty: '–' })}</select></label>
       </div>
       <label class="field"><span>Hotel chain (optional)</span><input class="input" name="chain" list="bulkChains" placeholder="e.g. Center Hotels" autocomplete="off" />
         <datalist id="bulkChains">${chainSuggestions(state.partners).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></label>

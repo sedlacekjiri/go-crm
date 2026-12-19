@@ -68,8 +68,8 @@ export const ACTIVITY_TYPES = [
 export const FLYERS = ['A4', 'A5'];
 export const flyerKey = (size) => `flyers_${size.toLowerCase()}`;
 
-// Reykjavík first, then the rest of the capital region.
-export const AREAS = [
+// Reykjavík first, then the rest of the capital region…
+export const CAPITAL_AREAS = [
   '101 Miðborg (Downtown)',
   '102 Vatnsmýri',
   '103 Kringlan / Hvassaleiti',
@@ -88,6 +88,44 @@ export const AREAS = [
   'Hafnarfjörður',
   'Mosfellsbær',
 ];
+// …then the rest of Iceland, by region.
+export const OUTSIDE_AREAS = ['Reykjanes & Keflavík', 'South Iceland', 'West Iceland', 'Westfjords', 'North Iceland', 'East Iceland'];
+export const AREAS = [...CAPITAL_AREAS, ...OUTSIDE_AREAS];
+
+// Reykjavík area (the capital region) or outside it.
+export const ZONES = [
+  { value: 'rvk', label: 'Reykjavík area', short: 'Reykjavík' },
+  { value: 'out', label: 'Outside Reykjavík', short: 'Outside' },
+];
+// Long label, and a short one for phones.
+export const zoneChip = (z) => (z.short ? `<span class="z-long">${z.label}</span><span class="z-short">${z.short}</span>` : z.label);
+export const zoneLabel = (z) => find(ZONES, z)?.label ?? 'No area yet';
+export const AREA_GROUPS = [
+  { zone: 'rvk', label: 'Reykjavík area', areas: CAPITAL_AREAS },
+  { zone: 'out', label: 'Outside Reykjavík', areas: OUTSIDE_AREAS },
+];
+// Capital-region post codes: 101–116 (Reykjavík), 162, 170 (Seltjarnarnes), 200–225, 270–276.
+const capitalPostcode = (n) => (n >= 101 && n <= 116) || n === 162 || n === 170 || (n >= 200 && n <= 225) || (n >= 270 && n <= 276);
+const RVK = { lat: 64.1466, lng: -21.9426 };
+// 'rvk' / 'out' from the area; places without one by their pin (within 30 km of downtown) or the post
+// code in the address. null when there's no way to tell.
+export function zoneOf(p) {
+  if (CAPITAL_AREAS.includes(p?.area)) return 'rvk';
+  if (OUTSIDE_AREAS.includes(p?.area)) return 'out';
+  if (p?.lat != null && p?.lng != null) return distanceKm(RVK, p) <= 30 ? 'rvk' : 'out';
+  const code = String(p?.address ?? '').match(/(?:^|\D)([1-9]\d{2})\s+\p{L}/u);
+  return code ? (capitalPostcode(Number(code[1])) ? 'rvk' : 'out') : null;
+}
+// Sort key so lists by area run Reykjavík → capital region → regions outside.
+export const areaRank = (area) => (AREAS.includes(area) ? AREAS.indexOf(area) : AREAS.length);
+// Partners, interested, to visit and rooms per zone (for Home).
+export function zoneStats(partners) {
+  return [...ZONES.map((z) => z.value), null].map((zone) => {
+    const list = partners.filter((p) => zoneOf(p) === zone);
+    const n = (stage) => list.filter((p) => p.stage === stage).length;
+    return { zone, label: zoneLabel(zone), places: list.length, partners: n('accepted'), interested: n('in_talks'), toVisit: n('new'), rooms: roomTotals(list) };
+  });
+}
 
 export const BRANDS = [
   { value: 'car', label: 'Go Car Rentals' },

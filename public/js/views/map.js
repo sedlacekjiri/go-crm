@@ -3,7 +3,7 @@
 // Pins come from Google Places (/api/geocode); the map itself is Leaflet with OpenStreetMap tiles
 // (darkened with a CSS filter in dark mode).
 import { pageHeader } from '../components.js';
-import { directionsUrl, distanceKm, distanceText, FLYERS, flyerKey, hasPin, nearbyPlaces, nextPlannedVisit, OFFICE, PARTNER_TYPES, routeKm, routeOrder, shiftDate, STAGES, today, typeLabel, visitStats } from '../lib.js';
+import { directionsUrl, distanceKm, distanceText, FLYERS, flyerKey, hasPin, nearbyPlaces, nextPlannedVisit, OFFICE, PARTNER_TYPES, routeKm, routeOrder, shiftDate, STAGES, today, typeLabel, visitStats, ZONES, zoneChip, zoneOf } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
 import { esc, shortDate, storage, toast } from '../util.js';
 
@@ -64,9 +64,9 @@ const saved = (() => {
     return {};
   }
 })();
-const view = { type: saved.type ?? '', stages: new Set(saved.stages ?? STAGES.filter((s) => s.value !== 'declined').map((s) => s.value)) };
+const view = { type: saved.type ?? '', zone: saved.zone ?? '', stages: new Set(saved.stages ?? STAGES.filter((s) => s.value !== 'declined').map((s) => s.value)) };
 const trip = { date: saved.date && saved.date >= today() ? saved.date : shiftDate(today(), 1), time: '', ids: saved.ids ?? [] };
-const save = () => storage.set('go-crm-map', JSON.stringify({ type: view.type, stages: [...view.stages], date: trip.date, ids: trip.ids }));
+const save = () => storage.set('go-crm-map', JSON.stringify({ type: view.type, zone: view.zone, stages: [...view.stages], date: trip.date, ids: trip.ids }));
 
 export async function render(page, { query, refresh, isCurrent }) {
   const admin = isAdmin();
@@ -85,6 +85,9 @@ export async function render(page, { query, refresh, isCurrent }) {
       admin && missing.length ? `<button class="btn secondary" data-locate>Find ${missing.length} on the map</button>` : ''
     )}
     <div class="map-filters">
+      <div class="seg zone-seg" data-zones>${[{ value: '', label: 'Everywhere', short: 'All' }, ...ZONES]
+        .map((z) => `<button type="button" data-z="${z.value}" aria-pressed="${view.zone === z.value}">${zoneChip(z)}<span class="count">${pinned.filter((p) => !z.value || zoneOf(p) === z.value).length}</span></button>`)
+        .join('')}</div>
       <div class="chips wrap-chips type-chips" data-types>${[{ value: '', label: 'All types' }, ...PARTNER_TYPES.filter((t) => state.partners.some((p) => p.type === t.value))]
         .map((t) => `<button type="button" data-t="${t.value}" aria-pressed="${view.type === t.value}">${t.value ? `<i class="type-ico">${typeIcon(t.value)}</i>` : ''}${t.label}</button>`)
         .join('')}</div>
@@ -130,7 +133,7 @@ export async function render(page, { query, refresh, isCurrent }) {
     const all = [...planned, ...trip.ids.filter((id) => !ids.has(id)).map((id) => byId.get(id))];
     return { planned: ids, route: routeOrder(all, office), unpinned: all.filter((p) => !hasPin(p)) };
   };
-  const shown = (p) => hasPin(p) && (!view.type || p.type === view.type) && view.stages.has(p.stage);
+  const shown = (p) => hasPin(p) && (!view.zone || zoneOf(p) === view.zone) && (!view.type || p.type === view.type) && view.stages.has(p.stage);
 
   const popup = (p) => {
     const v = visits.get(p.id);
@@ -257,13 +260,16 @@ export async function render(page, { query, refresh, isCurrent }) {
       })
       .catch(() => {});
   }
+  // Zoom to what's shown (all of Iceland, or just Reykjavík).
+  const fitShown = (list = pinned.filter(shown)) => {
+    if (list.length > 1) map.fitBounds(list.map((p) => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 15 });
+    else if (list.length) map.setView([list[0].lat, list[0].lng], 15);
+  };
   const startAt = query.get('focus');
   if (startAt && hasPin(byId.get(startAt))) focus(startAt);
   else {
     const { route } = stops();
-    const fit = route.length ? [office, ...route].filter(Boolean) : pinned.filter(shown);
-    if (fit.length > 1) map.fitBounds(fit.map((p) => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 15 });
-    else if (fit.length) map.setView([fit[0].lat, fit[0].lng], 15);
+    fitShown(route.length ? [office, ...route].filter(Boolean) : undefined);
   }
 
   map.on('click', async (e) => {
@@ -280,6 +286,15 @@ export async function render(page, { query, refresh, isCurrent }) {
     }
   });
 
+  page.querySelector('[data-zones]').onclick = (e) => {
+    const b = e.target.closest('[data-z]');
+    if (!b) return;
+    view.zone = b.dataset.z;
+    page.querySelectorAll('[data-zones] button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    save();
+    drawMarkers();
+    fitShown();
+  };
   page.querySelector('[data-types]').onclick = (e) => {
     const b = e.target.closest('[data-t]');
     if (!b) return;

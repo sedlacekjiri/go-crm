@@ -1,15 +1,16 @@
 // Kanban for walking in: To visit → Visited → Interested → Partner / Declined / On hold.
 // Cards move with ← → (works on phones). "To visit" is grouped by area to plan a route.
 import { followUpPill, interestBadge, kpi, pageHeader } from '../components.js';
-import { capacityText, nextPlannedVisit, OPEN_STAGES, PARTNER_TYPES, STAGES, today, visitStats } from '../lib.js';
+import { areaRank, capacityText, nextPlannedVisit, OPEN_STAGES, PARTNER_TYPES, STAGES, today, visitStats, ZONES, zoneOf } from '../lib.js';
 import { api, isAdmin, state } from '../store.js';
 import { esc, options, shortDate, toast } from '../util.js';
 import { askHold, askVisitDate } from './partner.js';
 
 let typeFilter = '';
+let zoneFilter = '';
 
 export function render(page, { refresh }) {
-  const partners = state.partners.filter((p) => !typeFilter || p.type === typeFilter);
+  const partners = state.partners.filter((p) => (!typeFilter || p.type === typeFilter) && (!zoneFilter || zoneOf(p) === zoneFilter));
   const count = (s) => partners.filter((p) => p.stage === s).length;
   const decided = count('accepted') + count('declined');
   const reached = partners.length - count('new');
@@ -21,7 +22,7 @@ export function render(page, { refresh }) {
     ${pageHeader(
       'Pipeline',
       'From first visit to signed partner',
-      `<select class="input" data-type aria-label="Partner type" style="width:auto">${options(PARTNER_TYPES, typeFilter, { empty: 'All types' })}</select>`
+      `<select class="input" data-zone aria-label="Where" style="width:auto">${options(ZONES, zoneFilter, { empty: 'Everywhere' })}</select><select class="input" data-type aria-label="Partner type" style="width:auto">${options(PARTNER_TYPES, typeFilter, { empty: 'All types' })}</select>`
     )}
     <div class="kpis">
       ${kpi('On the list', partners.length, `${count('new')} still to visit`)}
@@ -35,7 +36,7 @@ export function render(page, { refresh }) {
           .filter((p) => p.stage === s.value)
           .sort((a, b) =>
             s.value === 'new'
-              ? (a.area ?? '~').localeCompare(b.area ?? '~') || a.name.localeCompare(b.name)
+              ? areaRank(a.area) - areaRank(b.area) || a.name.localeCompare(b.name)
               : (b.interest ?? 0) - (a.interest ?? 0) || (a.next_follow_up ?? '9999').localeCompare(b.next_follow_up ?? '9999')
           );
         return `<section class="col">
@@ -66,6 +67,10 @@ export function render(page, { refresh }) {
       }).join('')}
     </div>`;
 
+  page.querySelector('[data-zone]').addEventListener('change', (e) => {
+    zoneFilter = e.target.value;
+    render(page, { refresh });
+  });
   page.querySelector('[data-type]').addEventListener('change', (e) => {
     typeFilter = e.target.value;
     render(page, { refresh });

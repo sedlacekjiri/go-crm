@@ -1,10 +1,10 @@
 // Add / edit a partner – a step-by-step form in plain words:
 //   1 The place · 2 Who you talked to (new only) · 3 Where you are with them · 4 Partnership (only for partners)
 import { emptyBox, pageHeader } from '../components.js';
-import { AREAS, capacityOf, chainSuggestions, hasStars, INTEREST, OPEN_STAGES, PARTNER_TYPES, shiftDate, today, typeWord } from '../lib.js';
+import { capacityOf, chainSuggestions, hasStars, INTEREST, OPEN_STAGES, PARTNER_TYPES, shiftDate, today, typeWord } from '../lib.js';
 import { api, isAdmin, loadData, state } from '../store.js';
 import { sectionMenu, wireSections } from '../sections.js';
-import { esc, formData, options, toast } from '../util.js';
+import { areaOptions, esc, formData, options, toast } from '../util.js';
 
 // The pipeline explained the way it happens on the street.
 const STAGE_CHOICES = [
@@ -30,7 +30,7 @@ export function render(page, { params, query }) {
   }
   const p = editing ?? {
     type: PARTNER_TYPES.some((t) => t.value === query.get('type')) ? query.get('type') : 'hotel',
-    area: AREAS[0],
+    area: '',
     stage: 'new',
     name: query.get('name') ?? '',
   };
@@ -60,7 +60,7 @@ export function render(page, { params, query }) {
           <datalist id="chainList">${chainSuggestions(state.partners).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
           <small>Type a new one or pick from the list – partners of the same chain are grouped in the filter.</small></label>
         <div class="form-grid">
-          <label class="field"><span>Area</span><select class="input" name="area">${options(AREAS, p.area, { empty: '–' })}</select></label>
+          <label class="field"><span>Area</span><select class="input" name="area">${areaOptions(p.area, { empty: '–' })}</select></label>
           <label class="field"><span>Street address</span><input class="input" name="address" value="${v('address')}" placeholder="Pósthússtræti 11" /></label>
         </div>
         <div class="form-grid" data-size-row>

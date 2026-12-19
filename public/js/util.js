@@ -1,5 +1,5 @@
 // DOM + formatting helpers shared by all views.
-import { today } from './lib.js';
+import { AREA_GROUPS, today } from './lib.js';
 
 // Escape text before putting it into innerHTML – every user-entered value goes through this.
 export function esc(value) {
@@ -121,6 +121,18 @@ export async function copyText(text) {
   } catch {
     toast('Could not copy', 'error');
   }
+}
+
+// Area <select> options, grouped into Reykjavík area / outside (zone: only that group). An area
+// typed before the list had it stays selectable.
+export function areaOptions(selected, { empty, zone } = {}) {
+  const groups = AREA_GROUPS.filter((g) => !zone || g.zone === zone);
+  const known = AREA_GROUPS.some((g) => g.areas.includes(selected));
+  return (
+    (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '') +
+    (selected && !known ? options([selected], selected) : '') +
+    groups.map((g) => `<optgroup label="${esc(g.label)}">${options(g.areas, selected)}</optgroup>`).join('')
+  );
 }
 
 export const options = (list, selected, { empty } = {}) =>

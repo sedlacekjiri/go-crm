@@ -1,7 +1,7 @@
 // Tasks & calendar: partner visits, to-dos with deadlines, follow-ups and marketing posts – split into
 // Sales and Marketing. A planned visit is ticked off automatically when the visit is logged.
 import { avatar, channelTags, onSeg, pageHeader, seg, stageBadge } from '../components.js';
-import { agenda, AREAS, distanceText, eventTimeText, laterItems, daysLeft, subtaskProgress, dayCounts, monthGrid, monthOf, nearbyPlaces, nextPlannedVisit, overdue, PARTNER_TYPES, postStatusLabel, shiftDate, shiftMonth, STAGES, TASK_CATEGORIES, today, typeLabel, visitStats, weekDays } from '../lib.js';
+import { agenda, areaRank, distanceText, eventTimeText, laterItems, daysLeft, subtaskProgress, dayCounts, monthGrid, monthOf, nearbyPlaces, nextPlannedVisit, overdue, PARTNER_TYPES, postStatusLabel, shiftDate, shiftMonth, STAGES, TASK_CATEGORIES, today, typeLabel, visitStats, weekDays } from '../lib.js';
 import { commentChip, commentsHtml, mountComments } from '../comments.js';
 import { fileCount, filesFieldHtml, mountFiles } from '../files.js';
 import { assigneeFieldHtml, mountAssignee, subAssigneeSelect, subPerson } from '../people.js';
@@ -535,7 +535,7 @@ export function planVisits(date, refresh, preselect = []) {
       </div>
       <div class="chips wrap-chips">${dateChips(date)}</div>
       <div class="form-grid">
-        <label class="field"><span>Area</span><select class="input" name="area">${options(AREAS, '', { empty: 'All areas' })}</select></label>
+        <label class="field"><span>Area</span><select class="input" name="area">${areaOptions('', { empty: 'All areas' })}</select></label>
         <label class="field"><span>Search</span><input class="input" type="search" name="q" placeholder="Name…" /></label>
       </div>
       <div class="chips wrap-chips" data-types>${[{ value: '', label: 'All types' }, ...PARTNER_TYPES.filter((t) => state.partners.some((p) => p.type === t.value))]
@@ -557,7 +557,7 @@ export function planVisits(date, refresh, preselect = []) {
     const q = filter.q.trim().toLowerCase();
     const list = state.partners
       .filter((p) => (filter.stages.has(p.stage) || chosen.has(p.id)) && (!filter.type || p.type === filter.type) && (!filter.area || p.area === filter.area) && (!q || p.name.toLowerCase().includes(q)))
-      .sort((a, b) => (a.area ?? '~').localeCompare(b.area ?? '~') || a.name.localeCompare(b.name));
+      .sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.name.localeCompare(b.name));
     let lastArea = null;
     m.el.querySelector('[data-list]').innerHTML = list.length
       ? list
