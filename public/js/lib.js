@@ -274,13 +274,14 @@ export const capacityOf = (t) => find(PARTNER_TYPES, t)?.capacity ?? null;
 export const hasStars = (t) => !!find(PARTNER_TYPES, t)?.stars;
 // "99 rooms" / "40 beds" / "120 pitches" (the size field is stored as `rooms`).
 export const capacityText = (p) => (p.rooms && capacityOf(p.type) ? `${p.rooms} ${capacityOf(p.type)}` : null);
-// Rooms across our hotels & guesthouses: all of them, those that are partners, and how many have no number yet.
-// Only those two: rooms of OTAs, cafés and others would blur the "Hotel rooms" figure on Home.
+// Rooms across every place counted in rooms (hotels, guesthouses, OTAs, cafés, others): all of them,
+// those at partners, and how many hotels & guesthouses have no number yet (others often have none).
 export function roomTotals(partners) {
-  const places = partners.filter((p) => hasStars(p.type));
+  const places = partners.filter((p) => capacityOf(p.type) === 'rooms');
+  const hotels = places.filter((p) => hasStars(p.type));
   const sum = (list) => list.reduce((n, p) => n + (Number(p.rooms) || 0), 0);
   const partnered = places.filter((p) => p.stage === 'accepted');
-  return { all: sum(places), partners: sum(partnered), places: places.length, partnerPlaces: partnered.length, missing: places.filter((p) => !p.rooms).length };
+  return { all: sum(places), partners: sum(partnered), places: hotels.length, partnerPlaces: partnered.length, missing: hotels.filter((p) => !p.rooms).length };
 }
 export const interestLabel = (i) => find(INTEREST, i)?.label ?? '–';
 export const activityLabel = (t) => find(ACTIVITY_TYPES, t)?.label ?? t;
