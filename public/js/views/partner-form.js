@@ -155,7 +155,7 @@ export function render(page, { params, query }) {
     if (cap) {
       page.querySelector('[data-capacity-label]').textContent = `Number of ${cap}`;
       page.querySelector('[data-capacity-hint]').textContent =
-        cap === 'pitches' ? 'More pitches = more campers & road-trippers.' : cap === 'apartments' ? 'Listings this host runs – more apartments = more guests asking how to get around.' : cap === 'beds' ? 'Busy hostels = lots of young travellers renting together.' : 'Bigger hotels = more guests who need a car.';
+        cap === 'pitches' ? 'More pitches = more campers & road-trippers.' : cap === 'apartments' ? 'Listings this host runs – more apartments = more guests asking how to get around.' : cap === 'beds' ? 'Busy hostels = lots of young travellers renting together.' : hasStars(type) ? 'Bigger hotels = more guests who need a car.' : '';
     }
     show('[data-open-only]', OPEN_STAGES.includes(stage));
     show('[data-declined-only]', stage === 'declined' || stage === 'on_hold');

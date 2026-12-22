@@ -391,7 +391,9 @@ describe('partner types', () => {
     assert.equal(capacityText({ type: 'hotel', rooms: 99 }), '99 rooms');
     assert.equal(capacityText({ type: 'hostel', rooms: 40 }), '40 beds');
     assert.equal(capacityText({ type: 'campsite', rooms: 120 }), '120 pitches');
-    assert.equal(capacityText({ type: 'cafe', rooms: 10 }), null);
+    assert.equal(capacityText({ type: 'cafe', rooms: 10 }), '10 rooms');
+    assert.equal(capacityText({ type: 'other', rooms: 12 }), '12 rooms');
+    assert.equal(capacityText({ type: 'ota', rooms: null }), null);
     assert.equal(hasStars('campsite'), false);
     assert.equal(hasStars('guesthouse'), true);
   });
@@ -584,6 +586,8 @@ describe('room totals', () => {
       { type: 'guesthouse', stage: 'new', rooms: 20 },
       { type: 'hotel', stage: 'contacted', rooms: null },
       { type: 'hostel', stage: 'accepted', rooms: 80 },
+      { type: 'other', stage: 'accepted', rooms: 15 },
+      { type: 'cafe', stage: 'new', rooms: null },
     ]);
     assert.deepEqual(r, { all: 120, partners: 100, places: 3, partnerPlaces: 1, missing: 1 });
   });
