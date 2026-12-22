@@ -3,15 +3,15 @@
 
 // ── Constants ──────────────────────────────────────────────────
 export const PARTNER_TYPES = [
-  // capacity: what the "size" number means for this kind of place; stars: hotels & guesthouses only.
+  // capacity: what the "size" number means for this kind of place (every kind has one); stars: hotels & guesthouses only.
   { value: 'hotel', label: 'Hotels', singular: 'Hotel', capacity: 'rooms', stars: true },
   { value: 'guesthouse', label: 'Guesthouses', singular: 'Guesthouse', capacity: 'rooms', stars: true },
   { value: 'hostel', label: 'Hostels', singular: 'Hostel', capacity: 'beds' },
   { value: 'campsite', label: 'Campsites', singular: 'Campsite', capacity: 'pitches' },
   { value: 'airbnb', label: 'Airbnb', singular: 'Airbnb host', capacity: 'apartments' },
-  { value: 'ota', label: 'OTA', singular: 'OTA' },
-  { value: 'cafe', label: 'Cafés', singular: 'Café' },
-  { value: 'other', label: 'Other', singular: 'Other' },
+  { value: 'ota', label: 'OTA', singular: 'OTA', capacity: 'rooms' },
+  { value: 'cafe', label: 'Cafés', singular: 'Café', capacity: 'rooms' },
+  { value: 'other', label: 'Other', singular: 'Other', capacity: 'rooms' },
 ];
 
 // Pipeline for walking in (almost all outreach is in person). The stored values stay
@@ -275,8 +275,9 @@ export const hasStars = (t) => !!find(PARTNER_TYPES, t)?.stars;
 // "99 rooms" / "40 beds" / "120 pitches" (the size field is stored as `rooms`).
 export const capacityText = (p) => (p.rooms && capacityOf(p.type) ? `${p.rooms} ${capacityOf(p.type)}` : null);
 // Rooms across our hotels & guesthouses: all of them, those that are partners, and how many have no number yet.
+// Only those two: rooms of OTAs, cafés and others would blur the "Hotel rooms" figure on Home.
 export function roomTotals(partners) {
-  const places = partners.filter((p) => capacityOf(p.type) === 'rooms');
+  const places = partners.filter((p) => hasStars(p.type));
   const sum = (list) => list.reduce((n, p) => n + (Number(p.rooms) || 0), 0);
   const partnered = places.filter((p) => p.stage === 'accepted');
   return { all: sum(places), partners: sum(partnered), places: places.length, partnerPlaces: partnered.length, missing: places.filter((p) => !p.rooms).length };
