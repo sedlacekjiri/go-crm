@@ -580,7 +580,7 @@ describe('map trips', async () => {
 });
 
 describe('room totals', () => {
-  it('adds up rooms of hotels & guesthouses, and those at partners', () => {
+  it('adds up rooms of every place counted in rooms, and those at partners', () => {
     const r = roomTotals([
       { type: 'hotel', stage: 'accepted', rooms: 100 },
       { type: 'guesthouse', stage: 'new', rooms: 20 },
@@ -589,7 +589,7 @@ describe('room totals', () => {
       { type: 'other', stage: 'accepted', rooms: 15 },
       { type: 'cafe', stage: 'new', rooms: null },
     ]);
-    assert.deepEqual(r, { all: 120, partners: 100, places: 3, partnerPlaces: 1, missing: 1 });
+    assert.deepEqual(r, { all: 135, partners: 115, places: 3, partnerPlaces: 2, missing: 1 });
   });
 });
 
